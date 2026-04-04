@@ -153,12 +153,8 @@ func printHelp() {
 	sb.WriteString(renderSection("OUTPUT", []flagEntry{
 		{"--generate", "", "Write commits to the repository", ""},
 		{"--dry-run", "", "Preview without writing any commits", ""},
+		{"--show-final-dashboard", "", "Print the contribution grid that would be generated", ""},
 	}))
-	sb.WriteString("\n")
-
-	sb.WriteString(helpSectionStyle.Render("COMMANDS") + "\n")
-	sb.WriteString("  " + helpFlagStyle.Render("install") + "            " + helpDescStyle.Render("Install as a Claude Code skill") + "\n")
-	sb.WriteString("  " + helpFlagStyle.Render("install --skills") + "   " + helpDescStyle.Render("Install skills without any prompt") + "\n")
 	sb.WriteString("\n")
 
 	sb.WriteString(renderSection("META", []flagEntry{
@@ -176,8 +172,6 @@ func printHelp() {
 		{"Skip December and weekends", "github-grid-editor --randomize --exclude-days weekend --exclude-months dec --generate"},
 		{"Pin specific dates to zero", "github-grid-editor --set-date 2025-12-25=0,2026-01-01=0 --generate"},
 		{"Print JSON skills manifest", "github-grid-editor --skills"},
-		{"Install as Claude Code skill", "github-grid-editor install"},
-		{"Install skills without prompt", "github-grid-editor install --skills"},
 	}
 	for _, ex := range examples {
 		sb.WriteString("  " + helpCommentStyle.Render("# "+ex.comment) + "\n")
@@ -237,9 +231,10 @@ func main() {
 	excludeDays   := flag.String("exclude-days", "", "Days to skip: sun,mon,tue,wed,thu,fri,sat or weekend/weekday")
 	excludeMonths := flag.String("exclude-months", "", "Months to skip: jan,feb,…,dec")
 	setDate       := flag.String("set-date", "", "Set exact counts: YYYY-MM-DD=N[,YYYY-MM-DD=N,…]")
-	generateFlag  := flag.Bool("generate", false, "Generate commits after applying operations")
-	dryRunFlag    := flag.Bool("dry-run", false, "Preview operations without writing commits")
-	skillsFlag    := flag.Bool("skills", false, "Print JSON skills manifest and exit")
+	generateFlag        := flag.Bool("generate", false, "Generate commits after applying operations")
+	dryRunFlag          := flag.Bool("dry-run", false, "Preview operations without writing commits")
+	showDashboardFlag   := flag.Bool("show-final-dashboard", false, "Print the contribution grid that would be generated and exit")
+	skillsFlag          := flag.Bool("skills", false, "Print JSON skills manifest and exit")
 
 	flag.Parse()
 
@@ -274,18 +269,19 @@ func main() {
 
 	// ── Headless mode ─────────────────────────────────────────────────────────
 	isHeadless := *generateFlag || *dryRunFlag || *randomizeFlag ||
-		*excludeDays != "" || *excludeMonths != "" || *setDate != ""
+		*excludeDays != "" || *excludeMonths != "" || *setDate != "" || *showDashboardFlag
 
 	if isHeadless {
 		flags := agent.Flags{
-			Randomize:     *randomizeFlag,
-			Min:           *minFlag,
-			Max:           *maxFlag,
-			ExcludeDays:   *excludeDays,
-			ExcludeMonths: *excludeMonths,
-			SetDates:      *setDate,
-			Generate:      *generateFlag,
-			DryRun:        *dryRunFlag,
+			Randomize:          *randomizeFlag,
+			Min:                *minFlag,
+			Max:                *maxFlag,
+			ExcludeDays:        *excludeDays,
+			ExcludeMonths:      *excludeMonths,
+			SetDates:           *setDate,
+			Generate:           *generateFlag,
+			DryRun:             *dryRunFlag,
+			ShowFinalDashboard: *showDashboardFlag,
 		}
 		if err := agent.Run(g, rp, flags); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)

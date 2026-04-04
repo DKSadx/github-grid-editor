@@ -9,18 +9,20 @@ import (
 
 	"github.com/sadx/github-grid-editor/internal/commits"
 	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/sadx/github-grid-editor/internal/tui"
 )
 
 // Flags holds the parsed CLI options for headless/agentic mode.
 type Flags struct {
-	Randomize     bool
-	Min           int
-	Max           int
-	ExcludeDays   string // comma-separated: "sat,sun" or "weekend"
-	ExcludeMonths string // comma-separated: "dec,jan"
-	SetDates      string // comma-separated "YYYY-MM-DD=N" specs
-	Generate      bool
-	DryRun        bool
+	Randomize          bool
+	Min                int
+	Max                int
+	ExcludeDays        string // comma-separated: "sat,sun" or "weekend"
+	ExcludeMonths      string // comma-separated: "dec,jan"
+	SetDates           string // comma-separated "YYYY-MM-DD=N" specs
+	Generate           bool
+	DryRun             bool
+	ShowFinalDashboard bool
 }
 
 // Run applies the flag-driven operations to g and optionally generates commits.
@@ -61,6 +63,11 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 				return fmt.Errorf("--set-date %q: %w", spec, err)
 			}
 		}
+	}
+
+	if flags.ShowFinalDashboard {
+		fmt.Print(tui.RenderGrid(g))
+		fmt.Println()
 	}
 
 	painted := g.PaintedCells()

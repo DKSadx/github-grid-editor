@@ -45,6 +45,8 @@ type Model struct {
 	// day-exclusion popup state
 	dayPopupOpen   bool
 	dayPopupCursor int
+	// noHelp suppresses the keybinding help bar (used for --show-final-dashboard)
+	noHelp bool
 }
 
 // NewModel creates a new TUI model.
@@ -230,6 +232,14 @@ func (m Model) generateCmd() tea.Cmd {
 
 var dayLabels = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
+// RenderGrid renders the contribution grid for g without interactive TUI mode.
+// The result can be printed to stdout as a static dashboard preview.
+func RenderGrid(g *grid.Grid) string {
+	m := NewModel(g, "", "")
+	m.noHelp = true
+	return m.View()
+}
+
 func (m Model) View() string {
 	var sb strings.Builder
 
@@ -337,7 +347,9 @@ func (m Model) View() string {
 		}
 		sb.WriteString("\n")
 	}
-	sb.WriteString(helpText())
+	if !m.noHelp {
+		sb.WriteString(helpText())
+	}
 
 	content := sb.String()
 

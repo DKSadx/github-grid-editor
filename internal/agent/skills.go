@@ -104,6 +104,7 @@ func buildManifest(skillPath string) skillsManifest {
 			{Flag: "--set-date", Type: "string", Description: "Set an exact commit count for one or more specific dates. Comma-separated list of YYYY-MM-DD=N pairs."},
 			{Flag: "--generate", Type: "bool", Description: "Write the commits to the repository. Required to produce output in headless mode."},
 			{Flag: "--dry-run", Type: "bool", Description: "Print a summary of what would be generated without writing any commits."},
+			{Flag: "--show-final-dashboard", Type: "bool", Description: "Render and print the contribution grid (as it would appear in the TUI) after applying all operations, then continue with --dry-run or --generate if also specified."},
 			{Flag: "--skills", Type: "bool", Description: "Print this JSON manifest and exit."},
 		},
 		Examples: []example{
@@ -111,6 +112,8 @@ func buildManifest(skillPath string) skillsManifest {
 			{Description: "Random commits, 5–20 per day, no weekends, no December", Command: "github-grid-editor --randomize --min 5 --max 20 --exclude-days weekend --exclude-months dec --generate"},
 			{Description: "Load existing GitHub user data, then randomize on top", Command: "github-grid-editor -user octocat --randomize --min 1 --max 10 --generate"},
 			{Description: "Preview (dry-run) before generating", Command: "github-grid-editor --randomize --exclude-days sat,sun --dry-run"},
+			{Description: "Show the final contribution grid before committing to generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard"},
+			{Description: "Show dashboard and then generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard --generate"},
 			{Description: "Set specific dates to specific commit counts", Command: "github-grid-editor --set-date 2025-12-25=0,2026-01-01=5 --generate"},
 			{Description: "Weekdays only, custom repo path", Command: "github-grid-editor --randomize --exclude-days weekend -repo /path/to/my-commits-repo --generate"},
 		},
@@ -205,6 +208,7 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 | ` + "`--set-date YYYY-MM-DD=N`" + ` | Exact count for specific dates (comma-separated) |
 | ` + "`--generate`" + ` | Write commits to the repo |
 | ` + "`--dry-run`" + ` | Preview without writing |
+| ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations |
 
 ## Examples
 
@@ -223,6 +227,9 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 
 # Custom output repo
 ` + exe + ` --randomize --exclude-days weekend -repo ~/my-contrib-repo --generate
+
+# Preview the grid visually before deciding to generate
+` + exe + ` --randomize --exclude-days weekend --show-final-dashboard
 ` + "```" + `
 
 ## After generating

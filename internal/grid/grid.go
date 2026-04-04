@@ -22,9 +22,32 @@ type Cell struct {
 // Grid is the 7-row × NumCols-column contribution matrix.
 // Row 0 = Sunday, Row 6 = Saturday. Col 0 = oldest week.
 type Grid struct {
-	Cells    [Rows][MaxCols]Cell
-	NumCols  int       // actual number of week columns
-	StartDate time.Time // the Sunday that starts column 0
+	Cells          [Rows][MaxCols]Cell
+	NumCols        int       // actual number of week columns
+	StartDate      time.Time // the Sunday that starts column 0
+	ExcludedDays   [7]bool   // rows (0=Sun..6=Sat) that are non-editable
+	ExcludedMonths [12]bool  // months (0=Jan..11=Dec) that are non-editable
+}
+
+// IsRowExcluded returns true if the given row's day-of-week is excluded.
+func (g *Grid) IsRowExcluded(row int) bool {
+	if row < 0 || row >= Rows {
+		return false
+	}
+	return g.ExcludedDays[row]
+}
+
+// IsCellExcluded returns true if the cell at (row, col) is non-editable due
+// to either its day-of-week or its month being excluded.
+func (g *Grid) IsCellExcluded(row, col int) bool {
+	if g.IsRowExcluded(row) {
+		return true
+	}
+	c := g.CellAt(row, col)
+	if c == nil {
+		return false
+	}
+	return g.ExcludedMonths[int(c.Date.Month())-1]
 }
 
 // startSunday returns the most recent Sunday on or before t.
@@ -123,13 +146,15 @@ func (g *Grid) ClearAllCommits() {
 	}
 }
 
-// PaintedCells returns all cells where CommitCount > 0, sorted by date.
+// PaintedCells returns all cells that should produce commits: either the user
+// has set a CommitCount, or there are already fetched upstream commits.
+// Future-dated cells are excluded.
 func (g *Grid) PaintedCells() []Cell {
 	var result []Cell
 	for col := 0; col < g.NumCols; col++ {
 		for row := 0; row < Rows; row++ {
 			c := g.Cells[row][col]
-			if c.CommitCount > 0 && !c.Date.After(time.Now().UTC()) {
+			if c.EffectiveCount() > 0 && !c.Date.After(time.Now().UTC()) {
 				result = append(result, c)
 			}
 		}
@@ -156,9 +181,9 @@ func (g *Grid) MonthLabel(col int) string {
 	return ""
 }
 
-// effectiveCount returns the count to use for level calculation:
+// EffectiveCount returns the count to use for display and generation:
 // CommitCount if the user has set it, otherwise FetchedCount.
-func (c *Cell) effectiveCount() int {
+func (c *Cell) EffectiveCount() int {
 	if c.CommitCount > 0 {
 		return c.CommitCount
 	}
@@ -173,7 +198,7 @@ func (g *Grid) LevelAt(row, col int) int {
 	if c == nil {
 		return 0
 	}
-	eff := c.effectiveCount()
+	eff := c.EffectiveCount()
 	if eff > 0 {
 		return g.levelForCount(eff)
 	}
@@ -186,7 +211,7 @@ func (g *Grid) levelForCount(count int) int {
 	var allCounts []float64
 	for row := 0; row < Rows; row++ {
 		for col := 0; col < g.NumCols; col++ {
-			if eff := g.Cells[row][col].effectiveCount(); eff > 0 {
+			if eff := g.Cells[row][col].EffectiveCount(); eff > 0 {
 				allCounts = append(allCounts, float64(eff))
 			}
 		}

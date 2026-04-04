@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -47,6 +48,28 @@ func cellStylePainted(level int) lipgloss.Style {
 func cellStyleCursor(level int) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(CursorBorderColor)
 }
+
+// excludedLabelStyle is the day label style for excluded (non-editable) rows.
+var excludedLabelStyle = lipgloss.NewStyle().
+	Foreground(lipgloss.Color("#3d4a5c")).
+	Width(4)
+
+// Dimmed level colors for excluded cells — same hue as LevelColors but darker.
+var excludedLevelColors = [5]lipgloss.Color{
+	lipgloss.Color("#1e2a38"), // 0
+	lipgloss.Color("#0f3d25"), // 1
+	lipgloss.Color("#134d2b"), // 2
+	lipgloss.Color("#1a6535"), // 3
+	lipgloss.Color("#1f7a3d"), // 4
+}
+
+// cellStyleExcluded returns a dimmed style for excluded cells that still conveys level.
+func cellStyleExcluded(level int) lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(excludedLevelColors[level])
+}
+
+// cellStyleExcludedCursor is the cursor style when the cursor is on an excluded cell.
+var cellStyleExcludedCursor = lipgloss.NewStyle().Foreground(lipgloss.Color("#5a6a80"))
 
 var (
 	titleStyle = lipgloss.NewStyle().
@@ -96,6 +119,48 @@ var (
 	popupHintStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#8090a8"))
 )
+
+var dayPopupDayNames = [7]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+var dayPopupMonthNames = [12]string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
+
+var popupCursorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#f78166"))
+var popupSectionStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#cdd9e5")).Bold(true)
+
+func renderCheckItem(name string, checked bool, active bool) string {
+	var check string
+	if checked {
+		check = popupInputStyle.Render("[x]")
+	} else {
+		check = popupHintStyle.Render("[ ]")
+	}
+	if active {
+		return popupCursorStyle.Render(fmt.Sprintf("> %s %s", check, name))
+	}
+	return fmt.Sprintf("  %s %s", check, name)
+}
+
+// renderDayPopup renders the exclude-days/months checklist popup.
+// Cursor 0-6 = days, 7-18 = months.
+func renderDayPopup(excludedDays [7]bool, excludedMonths [12]bool, cursor int) string {
+	title := popupTitleStyle.Render("Exclude Days & Months")
+	hint := popupHintStyle.Render("space  toggle  •  ↑↓ / jk  navigate  •  enter / esc  close")
+
+	var sb strings.Builder
+
+	sb.WriteString(popupSectionStyle.Render("Days") + "\n")
+	for i, name := range dayPopupDayNames {
+		sb.WriteString(renderCheckItem(name, excludedDays[i], cursor == i) + "\n")
+	}
+
+	sb.WriteString("\n")
+	sb.WriteString(popupSectionStyle.Render("Months") + "\n")
+	for i, name := range dayPopupMonthNames {
+		sb.WriteString(renderCheckItem(name, excludedMonths[i], cursor == 7+i) + "\n")
+	}
+
+	body := fmt.Sprintf("%s\n\n%s\n%s", title, sb.String(), hint)
+	return popupStyle.Render(body)
+}
 
 // renderPopup renders the "set commit count" popup for the given date.
 // input is the digits typed so far (may be empty).

@@ -36,13 +36,7 @@ func Generate(repoPath string, g *grid.Grid, progressFn ProgressFunc) error {
 
 	total := len(painted)
 	for i, cell := range painted {
-		count := cell.CommitCount
-		if count == 0 {
-			if progressFn != nil {
-				progressFn(i+1, total)
-			}
-			continue
-		}
+		count := cell.EffectiveCount()
 
 		dateStr := cell.Date.Format("2006-01-02T12:00:00+00:00")
 

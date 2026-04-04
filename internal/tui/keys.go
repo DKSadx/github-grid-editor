@@ -14,6 +14,7 @@ func helpText() string {
 		{"e", "set exact commit count"},
 		{"r", "random commits (1-50)"},
 		{"R", "randomize all cells (1-50)"},
+		{"X", "exclude days (popup)"},
 		{"c", "clear all"},
 		{"g", "generate commits"},
 		{"↑↓←→  hjkl", "navigate"},

@@ -39,9 +39,12 @@ type Model struct {
 	statusErr  bool
 	width      int
 	height     int
-	// popup state
+	// commit-count popup state
 	popupOpen  bool
 	popupInput string
+	// day-exclusion popup state
+	dayPopupOpen   bool
+	dayPopupCursor int
 }
 
 // NewModel creates a new TUI model.
@@ -67,7 +70,32 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 
 	case tea.KeyMsg:
-		// When popup is open, route all keys to popup handling.
+		// Exclude days/months popup: handle before everything else.
+		// Cursor 0-6 = days (Sun-Sat), 7-18 = months (Jan-Dec).
+		if m.dayPopupOpen {
+			const totalItems = grid.Rows + 12
+			switch msg.String() {
+			case "esc", "enter", "X":
+				m.dayPopupOpen = false
+			case "up", "k":
+				if m.dayPopupCursor > 0 {
+					m.dayPopupCursor--
+				}
+			case "down", "j":
+				if m.dayPopupCursor < totalItems-1 {
+					m.dayPopupCursor++
+				}
+			case " ":
+				if m.dayPopupCursor < grid.Rows {
+					m.g.ExcludedDays[m.dayPopupCursor] = !m.g.ExcludedDays[m.dayPopupCursor]
+				} else {
+					m.g.ExcludedMonths[m.dayPopupCursor-grid.Rows] = !m.g.ExcludedMonths[m.dayPopupCursor-grid.Rows]
+				}
+			}
+			return m, nil
+		}
+
+		// When commit-count popup is open, route all keys to popup handling.
 		if m.popupOpen {
 			switch msg.String() {
 			case "esc":
@@ -115,31 +143,44 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursorCol++
 			}
 		case "+", "=":
-			m.g.IncrementCommitCount(m.cursorRow, m.cursorCol)
+			if !m.g.IsCellExcluded(m.cursorRow, m.cursorCol) {
+				m.g.IncrementCommitCount(m.cursorRow, m.cursorCol)
+			}
 		case "-":
-			c := m.g.CellAt(m.cursorRow, m.cursorCol)
-			if c != nil && c.CommitCount > 0 {
-				m.g.DecrementCommitCount(m.cursorRow, m.cursorCol)
+			if !m.g.IsCellExcluded(m.cursorRow, m.cursorCol) {
+				c := m.g.CellAt(m.cursorRow, m.cursorCol)
+				if c != nil && c.CommitCount > 0 {
+					m.g.DecrementCommitCount(m.cursorRow, m.cursorCol)
+				}
 			}
 		case "e":
-			if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
-				m.popupOpen = true
-				m.popupInput = ""
+			if !m.g.IsCellExcluded(m.cursorRow, m.cursorCol) {
+				if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
+					m.popupOpen = true
+					m.popupInput = ""
+				}
 			}
 		case "r":
-			if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
-				c.CommitCount = 1 + rand.Intn(50)
+			if !m.g.IsCellExcluded(m.cursorRow, m.cursorCol) {
+				if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
+					c.CommitCount = 1 + rand.Intn(50)
+				}
 			}
 		case "R":
 			for row := 0; row < grid.Rows; row++ {
 				for col := 0; col < m.g.NumCols; col++ {
-					if c := m.g.CellAt(row, col); c != nil {
-						c.CommitCount = 1 + rand.Intn(50)
+					if !m.g.IsCellExcluded(row, col) {
+						if c := m.g.CellAt(row, col); c != nil {
+							c.CommitCount = 1 + rand.Intn(50)
+						}
 					}
 				}
 			}
 			m.status = "Randomized all cells"
 			m.statusErr = false
+		case "X":
+			m.dayPopupOpen = true
+			m.dayPopupCursor = m.cursorRow
 		case "c":
 			m.g.ClearAllCommits()
 			m.status = "Cleared all"
@@ -225,9 +266,15 @@ func (m Model) View() string {
 
 	// Grid rows
 	for row := 0; row < grid.Rows; row++ {
+		rowExcluded := m.g.IsRowExcluded(row)
 		// Day label: explicit "%-3s " format so width is always exactly 4 chars,
 		// independent of lipgloss Width() behaviour.
-		sb.WriteString(labelStyle.Render(fmt.Sprintf("%-3s ", dayLabels[row])))
+		label := fmt.Sprintf("%-3s ", dayLabels[row])
+		if rowExcluded {
+			sb.WriteString(excludedLabelStyle.Render(label))
+		} else {
+			sb.WriteString(labelStyle.Render(label))
+		}
 
 		for col := 0; col < m.g.NumCols; col++ {
 			c := m.g.CellAt(row, col)
@@ -236,11 +283,18 @@ func (m Model) View() string {
 				continue
 			}
 
+			excluded := m.g.IsCellExcluded(row, col)
 			level := m.g.LevelAt(row, col)
 			isCursor := row == m.cursorRow && col == m.cursorCol
 
 			var block string
-			if isCursor {
+			if excluded {
+				if isCursor {
+					block = cellStyleExcludedCursor.Render(cursorCellChar)
+				} else {
+					block = cellStyleExcluded(level).Render(cellChar)
+				}
+			} else if isCursor {
 				block = cellStyleCursor(level).Render(cursorCellChar)
 			} else if c.CommitCount > 0 {
 				block = cellStylePainted(level).Render(cellChar)
@@ -266,6 +320,9 @@ func (m Model) View() string {
 		}
 		info := fmt.Sprintf("%s  level %d  commits: %d",
 			c.Date.Format("2006-01-02"), level, displayCount)
+		if m.g.IsCellExcluded(m.cursorRow, m.cursorCol) {
+			info += "  [excluded]"
+		}
 		sb.WriteString(statusStyle.Render(info))
 		sb.WriteString("\n")
 	}
@@ -283,6 +340,19 @@ func (m Model) View() string {
 	sb.WriteString(helpText())
 
 	content := sb.String()
+
+	if m.dayPopupOpen {
+		popup := renderDayPopup(m.g.ExcludedDays, m.g.ExcludedMonths, m.dayPopupCursor)
+		if m.width > 0 && m.height > 0 {
+			return lipgloss.Place(
+				m.width, m.height,
+				lipgloss.Center, lipgloss.Center,
+				popup,
+				lipgloss.WithWhitespaceBackground(AppBgColor),
+			)
+		}
+		return popup
+	}
 
 	if m.popupOpen {
 		var date string

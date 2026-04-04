@@ -11,6 +11,9 @@ import (
 func helpText() string {
 	bindings := []struct{ key, desc string }{
 		{"+ / -", "inc/dec commit count"},
+		{"e", "set exact commit count"},
+		{"r", "random commits (1-50)"},
+		{"R", "randomize all cells (1-50)"},
 		{"c", "clear all"},
 		{"g", "generate commits"},
 		{"↑↓←→  hjkl", "navigate"},

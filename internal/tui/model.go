@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"math/rand"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -37,6 +39,9 @@ type Model struct {
 	statusErr  bool
 	width      int
 	height     int
+	// popup state
+	popupOpen  bool
+	popupInput string
 }
 
 // NewModel creates a new TUI model.
@@ -62,6 +67,33 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 
 	case tea.KeyMsg:
+		// When popup is open, route all keys to popup handling.
+		if m.popupOpen {
+			switch msg.String() {
+			case "esc":
+				m.popupOpen = false
+				m.popupInput = ""
+			case "enter":
+				if n, err := strconv.Atoi(m.popupInput); err == nil && n >= 0 {
+					if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
+						c.CommitCount = n
+					}
+				}
+				m.popupOpen = false
+				m.popupInput = ""
+			case "backspace":
+				if len(m.popupInput) > 0 {
+					m.popupInput = m.popupInput[:len(m.popupInput)-1]
+				}
+			default:
+				// Accept digit characters only.
+				if len(msg.String()) == 1 && msg.String()[0] >= '0' && msg.String()[0] <= '9' {
+					m.popupInput += msg.String()
+				}
+			}
+			return m, nil
+		}
+
 		if isQuitKey(msg) {
 			return m, tea.Quit
 		}
@@ -89,6 +121,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if c != nil && c.CommitCount > 0 {
 				m.g.DecrementCommitCount(m.cursorRow, m.cursorCol)
 			}
+		case "e":
+			if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
+				m.popupOpen = true
+				m.popupInput = ""
+			}
+		case "r":
+			if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
+				c.CommitCount = 1 + rand.Intn(50)
+			}
+		case "R":
+			for row := 0; row < grid.Rows; row++ {
+				for col := 0; col < m.g.NumCols; col++ {
+					if c := m.g.CellAt(row, col); c != nil {
+						c.CommitCount = 1 + rand.Intn(50)
+					}
+				}
+			}
+			m.status = "Randomized all cells"
+			m.statusErr = false
 		case "c":
 			m.g.ClearAllCommits()
 			m.status = "Cleared all"
@@ -232,6 +283,24 @@ func (m Model) View() string {
 	sb.WriteString(helpText())
 
 	content := sb.String()
+
+	if m.popupOpen {
+		var date string
+		if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
+			date = c.Date.Format("2006-01-02")
+		}
+		popup := renderPopup(date, m.popupInput)
+		if m.width > 0 && m.height > 0 {
+			return lipgloss.Place(
+				m.width, m.height,
+				lipgloss.Center, lipgloss.Center,
+				popup,
+				lipgloss.WithWhitespaceBackground(AppBgColor),
+			)
+		}
+		return popup
+	}
+
 	if m.width > 0 && m.height > 0 {
 		return lipgloss.Place(
 			m.width, m.height,

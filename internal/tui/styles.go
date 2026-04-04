@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"fmt"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 // AppBgColor is the overall application background color.
 var AppBgColor = lipgloss.Color("#1e2130")
@@ -74,4 +78,36 @@ var (
 
 	keyDescStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#8090a8"))
+
+	popupStyle = lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("#f78166")).
+			Padding(1, 3).
+			Background(AppBgColor)
+
+	popupTitleStyle = lipgloss.NewStyle().
+				Bold(true).
+				Foreground(lipgloss.Color("#cdd9e5"))
+
+	popupInputStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color("#56f070")).
+				Bold(true)
+
+	popupHintStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color("#8090a8"))
 )
+
+// renderPopup renders the "set commit count" popup for the given date.
+// input is the digits typed so far (may be empty).
+func renderPopup(date, input string) string {
+	cursor := popupInputStyle.Render("█")
+	inputDisplay := popupInputStyle.Render(input) + cursor
+
+	title := popupTitleStyle.Render("Set commit count")
+	subtitle := popupHintStyle.Render(date)
+	field := fmt.Sprintf("Commits: %s", inputDisplay)
+	hint := popupHintStyle.Render("enter  confirm  •  esc  cancel")
+
+	body := fmt.Sprintf("%s\n%s\n\n%s\n\n%s", title, subtitle, field, hint)
+	return popupStyle.Render(body)
+}

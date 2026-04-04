@@ -17,16 +17,12 @@ var LevelColors = [5]lipgloss.Color{
 	lipgloss.Color("#56f070"), // 4 - high
 }
 
-// PaintMarkerColor is used to visually distinguish user-painted cells from base.
-var PaintMarkerColor = lipgloss.Color("#ffffff")
-
 // CursorBorderColor is the cursor highlight color.
 var CursorBorderColor = lipgloss.Color("#f78166")
 
 // cellChar is a lower-half block: looks like a small square in most terminal fonts.
 // It renders as 1 visual column wide. With the 1-space gap, cellStride=2.
 const cellChar = "▄"
-const paintedCellChar = "▪"
 const cursorCellChar = "▄"
 
 // cellStyle returns the style for a base (unmodified) cell.

@@ -10,9 +10,6 @@ import (
 	"github.com/sadx/github-grid-editor/internal/grid"
 )
 
-// LevelCommitCounts maps intensity level (0-4) to number of commits to generate.
-var LevelCommitCounts = [5]int{0, 1, 5, 10, 20}
-
 // ProgressFunc is called after each date is processed.
 // current is the number of dates processed, total is the total number.
 type ProgressFunc func(current, total int)
@@ -39,12 +36,8 @@ func Generate(repoPath string, g *grid.Grid, progressFn ProgressFunc) error {
 
 	total := len(painted)
 	for i, cell := range painted {
-		count := LevelCommitCounts[cell.PaintLevel]
-		if cell.CommitCount > 0 {
-			count = cell.CommitCount
-		}
+		count := cell.CommitCount
 		if count == 0 {
-			// Level 0 paint means "clear" — skip
 			if progressFn != nil {
 				progressFn(i+1, total)
 			}

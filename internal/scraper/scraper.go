@@ -44,10 +44,17 @@ func FetchContributions(username string) (map[string]int, error) {
 	return parseContributions(resp.Body)
 }
 
-// parseContributions parses the HTML from the GitHub contributions fragment,
-// extracting data-date and data-count attributes from contribution cells.
+// parseContributions parses the GitHub contributions HTML, extracting raw counts.
+//
+// GitHub encodes counts in two linked elements:
+//   - <td id="contribution-day-component-{r}-{c}" data-date="YYYY-MM-DD" ...>
+//   - <tool-tip for="contribution-day-component-{r}-{c}">N contributions on ...</tool-tip>
+//
+// We build an id→date map from <td> elements and an id→count map from <tool-tip>
+// text content, then join them.
 func parseContributions(r io.Reader) (map[string]int, error) {
-	result := make(map[string]int)
+	idToDate := make(map[string]string)
+	idToCount := make(map[string]int)
 
 	tokenizer := html.NewTokenizer(r)
 	for {
@@ -55,6 +62,14 @@ func parseContributions(r io.Reader) (map[string]int, error) {
 		switch tt {
 		case html.ErrorToken:
 			if tokenizer.Err() == io.EOF {
+				result := make(map[string]int)
+				for id, date := range idToDate {
+					if isValidDate(date) {
+						if count, ok := idToCount[id]; ok {
+							result[date] = count
+						}
+					}
+				}
 				if len(result) == 0 {
 					return nil, fmt.Errorf("could not find contribution data in HTML response")
 				}
@@ -62,41 +77,56 @@ func parseContributions(r io.Reader) (map[string]int, error) {
 			}
 			return nil, fmt.Errorf("parsing HTML: %w", tokenizer.Err())
 
-		case html.StartTagToken, html.SelfClosingTagToken:
+		case html.StartTagToken:
 			name, hasAttr := tokenizer.TagName()
-			tagName := string(name)
-
-			// Look for <td> elements with contribution data
-			if (tagName == "td") && hasAttr {
-				var date string
-				var count int
-				hasDate := false
-				hasCount := false
-
+			switch string(name) {
+			case "td":
+				var id, date string
 				for hasAttr {
 					var key, val []byte
 					key, val, hasAttr = tokenizer.TagAttr()
-					attrKey := string(key)
-					attrVal := string(val)
-
-					if attrKey == "data-date" {
-						date = attrVal
-						hasDate = true
-					} else if attrKey == "data-count" {
-						c, err := strconv.Atoi(attrVal)
-						if err == nil && c >= 0 {
-							count = c
-							hasCount = true
-						}
+					switch string(key) {
+					case "id":
+						id = string(val)
+					case "data-date":
+						date = string(val)
 					}
 				}
+				if id != "" && date != "" {
+					idToDate[id] = date
+				}
 
-				if hasDate && hasCount && isValidDate(date) {
-					result[date] = count
+			case "tool-tip":
+				var forAttr string
+				for hasAttr {
+					var key, val []byte
+					key, val, hasAttr = tokenizer.TagAttr()
+					if string(key) == "for" {
+						forAttr = string(val)
+					}
+				}
+				if forAttr != "" {
+					tokenizer.Next()
+					text := strings.TrimSpace(string(tokenizer.Text()))
+					idToCount[forAttr] = parseTooltipCount(text)
 				}
 			}
 		}
 	}
+}
+
+// parseTooltipCount extracts the contribution count from tooltip text.
+// "N contributions on ..." → N; "No contributions on ..." → 0.
+func parseTooltipCount(text string) int {
+	if strings.HasPrefix(text, "No contributions") {
+		return 0
+	}
+	word, _, _ := strings.Cut(text, " ")
+	n, err := strconv.Atoi(word)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // ComputeLevels converts a map of "YYYY-MM-DD" → raw contribution count into

@@ -82,39 +82,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.cursorCol < m.g.NumCols-1 {
 				m.cursorCol++
 			}
-		case " ":
-			m.g.CyclePaint(m.cursorRow, m.cursorCol)
-			m.status = ""
-		case "1":
-			m.g.SetPaint(m.cursorRow, m.cursorCol, 1)
-		case "2":
-			m.g.SetPaint(m.cursorRow, m.cursorCol, 2)
-		case "3":
-			m.g.SetPaint(m.cursorRow, m.cursorCol, 3)
-		case "4":
-			m.g.SetPaint(m.cursorRow, m.cursorCol, 4)
-		case "0", "d":
-			m.g.SetPaint(m.cursorRow, m.cursorCol, 0)
 		case "+", "=":
 			m.g.IncrementCommitCount(m.cursorRow, m.cursorCol)
-			c := m.g.CellAt(m.cursorRow, m.cursorCol)
-			m.status = fmt.Sprintf("Commit count: %d", c.CommitCount)
-			m.statusErr = false
 		case "-":
 			c := m.g.CellAt(m.cursorRow, m.cursorCol)
 			if c != nil && c.CommitCount > 0 {
 				m.g.DecrementCommitCount(m.cursorRow, m.cursorCol)
-				c = m.g.CellAt(m.cursorRow, m.cursorCol)
-				if c.CommitCount == 0 {
-					m.status = "Cell cleared"
-				} else {
-					m.status = fmt.Sprintf("Commit count: %d", c.CommitCount)
-				}
-				m.statusErr = false
 			}
 		case "c":
-			m.g.ClearAllPaint()
-			m.status = "Cleared all paint"
+			m.g.ClearAllCommits()
+			m.status = "Cleared all"
 			m.statusErr = false
 		case "g":
 			if !m.generating {
@@ -208,14 +185,14 @@ func (m Model) View() string {
 				continue
 			}
 
-			level := c.EffectiveLevel()
+			level := m.g.LevelAt(row, col)
 			isCursor := row == m.cursorRow && col == m.cursorCol
 
 			var block string
 			if isCursor {
 				block = cellStyleCursor(level).Render(cursorCellChar)
-			} else if c.IsPainted() {
-				block = cellStylePainted(level).Render(paintedCellChar)
+			} else if c.CommitCount > 0 {
+				block = cellStylePainted(level).Render(cellChar)
 			} else {
 				block = cellStyle(level).Render(cellChar)
 			}
@@ -225,6 +202,20 @@ func (m Model) View() string {
 			sb.WriteString(block)
 			sb.WriteString(" ")
 		}
+		sb.WriteString("\n")
+	}
+
+	// Cursor info line — always show date, level, and commit count for focused cell
+	sb.WriteString("\n")
+	if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
+		level := m.g.LevelAt(m.cursorRow, m.cursorCol)
+		displayCount := c.CommitCount
+		if displayCount == 0 {
+			displayCount = c.FetchedCount
+		}
+		info := fmt.Sprintf("%s  level %d  commits: %d",
+			c.Date.Format("2006-01-02"), level, displayCount)
+		sb.WriteString(statusStyle.Render(info))
 		sb.WriteString("\n")
 	}
 

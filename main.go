@@ -35,7 +35,7 @@ func main() {
 			g = grid.NewBlankGrid()
 		} else {
 			levels := scraper.ComputeLevels(counts)
-			g = grid.NewGridFromCells(levels)
+			g = grid.NewGridFromCells(levels, counts)
 			fmt.Fprintf(os.Stderr, "Loaded %d contribution days.\n", len(counts))
 		}
 	} else {

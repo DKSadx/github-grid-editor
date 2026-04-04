@@ -1,6 +1,7 @@
 package grid
 
 import (
+	"sort"
 	"time"
 )
 
@@ -12,23 +13,10 @@ const (
 
 // Cell represents one day on the contribution graph.
 type Cell struct {
-	Date        time.Time
-	BaseLevel   int // 0-4, from scraped data (0 if blank canvas)
-	PaintLevel  int // -1 = not painted by user; 0-4 = user-set value
-	CommitCount int // 0 = use LevelCommitCounts[level]; >0 = exact override
-}
-
-// EffectiveLevel returns what to display: user paint overrides base.
-func (c Cell) EffectiveLevel() int {
-	if c.PaintLevel >= 0 {
-		return c.PaintLevel
-	}
-	return c.BaseLevel
-}
-
-// IsPainted returns true if the user has explicitly painted this cell.
-func (c Cell) IsPainted() bool {
-	return c.PaintLevel >= 0
+	Date         time.Time
+	BaseLevel    int // 0-4, from scraped data (0 if blank canvas)
+	FetchedCount int // raw commit count from scraped data (0 if blank canvas)
+	CommitCount  int // 0 = no user edits; >0 = exact commit count set by user
 }
 
 // Grid is the 7-row × NumCols-column contribution matrix.
@@ -48,16 +36,17 @@ func startSunday(t time.Time) time.Time {
 
 // NewBlankGrid builds a grid covering ~52 weeks ending today, all cells empty.
 func NewBlankGrid() *Grid {
-	return buildGrid(nil)
+	return buildGrid(nil, nil)
 }
 
 // NewGridFromCells builds a grid with BaseLevel populated from scraped data.
-// cells is a map of "YYYY-MM-DD" date strings to level values (0-4).
-func NewGridFromCells(cells map[string]int) *Grid {
-	return buildGrid(cells)
+// levels is a map of "YYYY-MM-DD" date strings to level values (0-4).
+// counts is an optional map of "YYYY-MM-DD" date strings to raw commit counts.
+func NewGridFromCells(levels map[string]int, counts map[string]int) *Grid {
+	return buildGrid(levels, counts)
 }
 
-func buildGrid(cells map[string]int) *Grid {
+func buildGrid(cells map[string]int, counts map[string]int) *Grid {
 	today := time.Now().UTC()
 	// The last column ends on the Saturday of the current week.
 	// The first column starts NumWeeks weeks before the current week's Sunday.
@@ -76,14 +65,18 @@ func buildGrid(cells map[string]int) *Grid {
 		for row := 0; row < Rows; row++ {
 			date := startDate.AddDate(0, 0, col*7+row)
 			cell := Cell{
-				Date:       date,
-				BaseLevel:  0,
-				PaintLevel: -1,
+				Date:      date,
+				BaseLevel: 0,
 			}
 			if cells != nil {
 				key := date.Format("2006-01-02")
 				if level, ok := cells[key]; ok {
 					cell.BaseLevel = level
+				}
+				if counts != nil {
+					if count, ok := counts[key]; ok {
+						cell.FetchedCount = count
+					}
 				}
 			}
 			g.Cells[row][col] = cell
@@ -101,44 +94,16 @@ func (g *Grid) CellAt(row, col int) *Cell {
 	return &g.Cells[row][col]
 }
 
-// CyclePaint cycles the paint level for keyboard space: -1→1→2→3→4→0→-1
-func (g *Grid) CyclePaint(row, col int) {
-	c := g.CellAt(row, col)
-	if c == nil {
-		return
-	}
-	switch c.PaintLevel {
-	case -1:
-		c.PaintLevel = 1
-	case 1:
-		c.PaintLevel = 2
-	case 2:
-		c.PaintLevel = 3
-	case 3:
-		c.PaintLevel = 4
-	case 4:
-		c.PaintLevel = 0
-	case 0:
-		c.PaintLevel = -1
-	}
-}
-
 // IncrementCommitCount increases the cell's commit count by 1.
-// If CommitCount is 0 (level default), starts at 1.
-// Also paints the cell at level 1 if it was unpainted.
 func (g *Grid) IncrementCommitCount(row, col int) {
 	c := g.CellAt(row, col)
 	if c == nil {
 		return
 	}
-	if c.PaintLevel < 0 {
-		c.PaintLevel = 1
-	}
 	c.CommitCount++
 }
 
 // DecrementCommitCount decreases the cell's commit count by 1 (min 0).
-// When CommitCount reaches 0 the cell is cleared.
 func (g *Grid) DecrementCommitCount(row, col int) {
 	c := g.CellAt(row, col)
 	if c == nil {
@@ -146,65 +111,25 @@ func (g *Grid) DecrementCommitCount(row, col int) {
 	}
 	if c.CommitCount > 0 {
 		c.CommitCount--
-		if c.CommitCount == 0 {
-			c.PaintLevel = -1
-		}
 	}
 }
 
-// IncrementPaint increases the paint level by 1, capped at 4.
-// Unpainted cells (-1) start at 1.
-func (g *Grid) IncrementPaint(row, col int) {
-	c := g.CellAt(row, col)
-	if c == nil {
-		return
-	}
-	if c.PaintLevel < 0 {
-		c.PaintLevel = 1
-	} else if c.PaintLevel < 4 {
-		c.PaintLevel++
-	}
-}
-
-// DecrementPaint decreases the paint level by 1.
-// Level 1 goes to unpainted (-1). Unpainted stays unpainted.
-func (g *Grid) DecrementPaint(row, col int) {
-	c := g.CellAt(row, col)
-	if c == nil {
-		return
-	}
-	if c.PaintLevel <= 1 {
-		c.PaintLevel = -1
-	} else {
-		c.PaintLevel--
-	}
-}
-
-// SetPaint sets the paint level of a cell directly (0-4, or -1 to clear).
-func (g *Grid) SetPaint(row, col, level int) {
-	c := g.CellAt(row, col)
-	if c == nil {
-		return
-	}
-	c.PaintLevel = level
-}
-
-// ClearAllPaint resets all user-painted cells to unpainted.
-func (g *Grid) ClearAllPaint() {
+// ClearAllCommits resets all user-set commit counts to zero.
+func (g *Grid) ClearAllCommits() {
 	for row := 0; row < Rows; row++ {
 		for col := 0; col < g.NumCols; col++ {
-			g.Cells[row][col].PaintLevel = -1
+			g.Cells[row][col].CommitCount = 0
 		}
 	}
 }
 
-// PaintedCells returns all cells where PaintLevel >= 0, sorted by date.
+// PaintedCells returns all cells where CommitCount > 0, sorted by date.
 func (g *Grid) PaintedCells() []Cell {
 	var result []Cell
 	for col := 0; col < g.NumCols; col++ {
 		for row := 0; row < Rows; row++ {
 			c := g.Cells[row][col]
-			if c.PaintLevel >= 0 && !c.Date.After(time.Now().UTC()) {
+			if c.CommitCount > 0 && !c.Date.After(time.Now().UTC()) {
 				result = append(result, c)
 			}
 		}
@@ -230,3 +155,75 @@ func (g *Grid) MonthLabel(col int) string {
 	}
 	return ""
 }
+
+// effectiveCount returns the count to use for level calculation:
+// CommitCount if the user has set it, otherwise FetchedCount.
+func (c *Cell) effectiveCount() int {
+	if c.CommitCount > 0 {
+		return c.CommitCount
+	}
+	return c.FetchedCount
+}
+
+// LevelAt returns the intensity level (0–4) for the cell at (row, col).
+// All cells participate in the same rank-based percentile using their
+// effective count (user-set CommitCount if present, else FetchedCount).
+func (g *Grid) LevelAt(row, col int) int {
+	c := g.CellAt(row, col)
+	if c == nil {
+		return 0
+	}
+	eff := c.effectiveCount()
+	if eff > 0 {
+		return g.levelForCount(eff)
+	}
+	return 0
+}
+
+// levelForCount maps a commit count to a level (1–4) using GitHub's quartile
+// formula applied to all effective counts in the grid.
+func (g *Grid) levelForCount(count int) int {
+	var allCounts []float64
+	for row := 0; row < Rows; row++ {
+		for col := 0; col < g.NumCols; col++ {
+			if eff := g.Cells[row][col].effectiveCount(); eff > 0 {
+				allCounts = append(allCounts, float64(eff))
+			}
+		}
+	}
+	if len(allCounts) == 0 {
+		return 0
+	}
+	sort.Float64s(allCounts)
+	q1 := quartilePercentile(allCounts, 25)
+	q2 := quartilePercentile(allCounts, 50)
+	q3 := quartilePercentile(allCounts, 75)
+	f := float64(count)
+	switch {
+	case f <= q1:
+		return 1
+	case f <= q2:
+		return 2
+	case f <= q3:
+		return 3
+	default:
+		return 4
+	}
+}
+
+// quartilePercentile returns the p-th percentile (0–100) of a sorted slice
+// using linear interpolation, matching GitHub's coloring formula.
+func quartilePercentile(sorted []float64, p float64) float64 {
+	n := len(sorted)
+	if n == 1 {
+		return sorted[0]
+	}
+	idx := p / 100.0 * float64(n-1)
+	lo := int(idx)
+	hi := lo + 1
+	if hi >= n {
+		return sorted[n-1]
+	}
+	return sorted[lo]*(1-idx+float64(lo)) + sorted[hi]*(idx-float64(lo))
+}
+

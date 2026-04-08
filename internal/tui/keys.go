@@ -18,6 +18,7 @@ func helpText() string {
 		{"c", "clear all"},
 		{"g", "generate commits"},
 		{"P", "push to GitHub"},
+		{"I", "set git identity"},
 		{"↑↓←→  hjkl", "navigate"},
 		{"q", "quit"},
 	}

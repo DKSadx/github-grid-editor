@@ -16,13 +16,35 @@ import (
 // current is the number of dates processed, total is the total number.
 type ProgressFunc func(current, total int)
 
+// ReadGlobalGitConfig reads user.name and user.email from the global ~/.gitconfig.
+// Returns empty strings (no error) if the values are not configured.
+func ReadGlobalGitConfig() (name, email string) {
+	if out, err := exec.Command("git", "config", "--global", "user.name").Output(); err == nil {
+		name = strings.TrimSpace(string(out))
+	}
+	if out, err := exec.Command("git", "config", "--global", "user.email").Output(); err == nil {
+		email = strings.TrimSpace(string(out))
+	}
+	return
+}
+
 // Generate creates dummy commits in repoPath for all user-painted cells in g.
 // If repoPath does not exist, it will be created and initialized as a git repo.
+// name and email are used as the git author/committer identity; if empty, fallback
+// defaults are used so commits never fail on unconfigured systems.
 // progressFn is called after each date's commits are written (may be nil).
-func Generate(repoPath string, g *grid.Grid, progressFn ProgressFunc) error {
+func Generate(repoPath string, g *grid.Grid, name, email string, progressFn ProgressFunc) error {
 	painted := g.PaintedCells()
 	if len(painted) == 0 {
 		return fmt.Errorf("no painted cells to generate commits for")
+	}
+
+	// Apply fallbacks so commits never fail on unconfigured systems.
+	if name == "" {
+		name = "GitHub Grid Editor"
+	}
+	if email == "" {
+		email = "grid-editor@example.com"
 	}
 
 	// Sort by date ascending (PaintedCells already returns in col-major order,
@@ -31,8 +53,8 @@ func Generate(repoPath string, g *grid.Grid, progressFn ProgressFunc) error {
 		return painted[i].Date.Before(painted[j].Date)
 	})
 
-	// Initialize repo if needed
-	if err := ensureRepo(repoPath); err != nil {
+	// Initialize repo if needed and configure identity.
+	if err := ensureRepo(repoPath, name, email); err != nil {
 		return fmt.Errorf("initializing repo: %w", err)
 	}
 
@@ -56,13 +78,14 @@ func Generate(repoPath string, g *grid.Grid, progressFn ProgressFunc) error {
 	return nil
 }
 
-// ensureRepo creates and git-inits repoPath if it doesn't already exist.
-func ensureRepo(repoPath string) error {
+// ensureRepo creates and git-inits repoPath if it doesn't already exist,
+// then configures the local user identity so every commit has the right author.
+func ensureRepo(repoPath, name, email string) error {
 	if err := os.MkdirAll(repoPath, 0755); err != nil {
 		return fmt.Errorf("creating directory: %w", err)
 	}
 
-	// Check if already a git repo
+	// Initialize if not already a git repo.
 	gitDir := filepath.Join(repoPath, ".git")
 	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
 		cmd := exec.Command("git", "init")
@@ -70,17 +93,17 @@ func ensureRepo(repoPath string) error {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("git init: %s: %w", out, err)
 		}
+	}
 
-		// Set a dummy user config so commits don't fail on unconfigured systems
-		for _, cfg := range [][]string{
-			{"git", "config", "user.email", "grid-editor@example.com"},
-			{"git", "config", "user.name", "GitHub Grid Editor"},
-		} {
-			c := exec.Command(cfg[0], cfg[1:]...)
-			c.Dir = repoPath
-			if out, err := c.CombinedOutput(); err != nil {
-				return fmt.Errorf("git config: %s: %w", out, err)
-			}
+	// Always (re-)write the local identity so it reflects the current settings.
+	for _, cfg := range [][]string{
+		{"git", "config", "user.name", name},
+		{"git", "config", "user.email", email},
+	} {
+		c := exec.Command(cfg[0], cfg[1:]...)
+		c.Dir = repoPath
+		if out, err := c.CombinedOutput(); err != nil {
+			return fmt.Errorf("git config: %s: %w", out, err)
 		}
 	}
 

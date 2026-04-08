@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/sadx/github-grid-editor/internal/agent"
+	"github.com/sadx/github-grid-editor/internal/commits"
 	"github.com/sadx/github-grid-editor/internal/grid"
 	"github.com/sadx/github-grid-editor/internal/scraper"
 	"github.com/sadx/github-grid-editor/internal/tui"
@@ -107,6 +108,8 @@ func printHelp() {
 	sb.WriteString(renderSection("SOURCE", []flagEntry{
 		{"-user", "<username>", "GitHub username — pre-loads their contribution graph as a baseline", ""},
 		{"-repo", "<path>", "Git repository where commits are written", "$TMPDIR/github-grid-commits"},
+		{"--git-name", "<name>", "Git author name for commits", "from ~/.gitconfig"},
+		{"--git-email", "<email>", "Git author email for commits", "from ~/.gitconfig"},
 	}))
 	sb.WriteString("\n")
 
@@ -226,6 +229,8 @@ func main() {
 
 	username      := flag.String("user", "", "GitHub username to fetch and overlay contribution graph")
 	repoPath      := flag.String("repo", "", "Path for the commit repo (default: $TMPDIR/github-grid-commits)")
+	gitNameFlag   := flag.String("git-name", "", "Git author name for commits (default: from ~/.gitconfig)")
+	gitEmailFlag  := flag.String("git-email", "", "Git author email for commits (default: from ~/.gitconfig)")
 	randomizeFlag := flag.Bool("randomize", false, "Assign random commit counts to all non-excluded days")
 	minFlag       := flag.Int("min", 1, "Minimum commits per day (used with --randomize)")
 	maxFlag       := flag.Int("max", 50, "Maximum commits per day (used with --randomize)")
@@ -239,6 +244,42 @@ func main() {
 	skillsFlag          := flag.Bool("skills", false, "Print JSON skills manifest and exit")
 
 	flag.Parse()
+
+	// Resolve git identity: flags take precedence, fall back to global ~/.gitconfig.
+	globalName, globalEmail := commits.ReadGlobalGitConfig()
+	gitName := *gitNameFlag
+	if gitName == "" {
+		gitName = globalName
+	}
+	gitEmail := *gitEmailFlag
+	if gitEmail == "" {
+		gitEmail = globalEmail
+	}
+
+	// Validate and confirm git identity before doing anything else.
+	if gitName == "" && gitEmail == "" {
+		fmt.Fprintf(os.Stderr, "Error: git author identity is not configured.\n\n")
+		fmt.Fprintf(os.Stderr, "Set it in your global git config:\n")
+		fmt.Fprintf(os.Stderr, "  git config --global user.name  \"Your Name\"\n")
+		fmt.Fprintf(os.Stderr, "  git config --global user.email \"you@example.com\"\n\n")
+		fmt.Fprintf(os.Stderr, "Or pass it directly:\n")
+		fmt.Fprintf(os.Stderr, "  github-grid-editor --git-name \"Your Name\" --git-email \"you@example.com\"\n")
+		os.Exit(1)
+	}
+	if *gitNameFlag == "" && *gitEmailFlag == "" {
+		// Both values came from global gitconfig — ask the user to confirm.
+		fmt.Fprintf(os.Stderr, "Using git identity from ~/.gitconfig:\n")
+		fmt.Fprintf(os.Stderr, "  Name:  %s\n", gitName)
+		fmt.Fprintf(os.Stderr, "  Email: %s\n\n", gitEmail)
+		fmt.Fprintf(os.Stderr, "To set explicitly: --git-name \"...\" --git-email \"...\"\n\n")
+		fmt.Fprintf(os.Stderr, "Continue? [y/N] ")
+		var answer string
+		fmt.Scanln(&answer)
+		answer = strings.TrimSpace(strings.ToLower(answer))
+		if answer != "y" && answer != "yes" {
+			os.Exit(0)
+		}
+	}
 
 	if *skillsFlag {
 		agent.PrintSkillsJSON()
@@ -275,6 +316,8 @@ func main() {
 
 	if isHeadless {
 		flags := agent.Flags{
+			GitName:            gitName,
+			GitEmail:           gitEmail,
 			Randomize:          *randomizeFlag,
 			Min:                *minFlag,
 			Max:                *maxFlag,
@@ -294,13 +337,16 @@ func main() {
 	}
 
 	// ── Interactive TUI mode (default) ────────────────────────────────────────
-	m := tui.NewModel(g, rp, *username)
+	m := tui.NewModel(g, rp, *username, gitName, gitEmail)
 	p := tea.NewProgram(m, tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
+	finalModel, err := p.Run()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 
-	fmt.Printf("\nCommit repo: %s\n", rp)
-	fmt.Printf("To push:     cd %q && git remote add origin <your-repo-url> && git push -u origin main\n", rp)
+	if fm, ok := finalModel.(tui.Model); ok && fm.Committed() {
+		fmt.Printf("\nCommit repo: %s\n", rp)
+		fmt.Printf("To push:     cd %q && git remote add origin <your-repo-url> && git push -u origin main\n", rp)
+	}
 }

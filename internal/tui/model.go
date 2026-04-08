@@ -33,6 +33,8 @@ type Model struct {
 	cursorCol  int
 	repoPath   string
 	username   string
+	gitName    string
+	gitEmail   string
 	generating bool
 	genCurrent int
 	genTotal   int
@@ -50,24 +52,35 @@ type Model struct {
 	pushPopupOpen bool
 	pushInput     string
 	pushing       bool
+	committed     bool
+	// identity popup state (set git user name / email)
+	identityPopupOpen  bool
+	identityField      int // 0 = name, 1 = email
+	identityNameInput  string
+	identityEmailInput string
 	// noHelp suppresses the keybinding help bar (used for --show-final-dashboard)
 	noHelp bool
 }
 
 // NewModel creates a new TUI model.
-func NewModel(g *grid.Grid, repoPath, username string) Model {
+func NewModel(g *grid.Grid, repoPath, username, gitName, gitEmail string) Model {
 	return Model{
 		g:         g,
 		cursorRow: 0,
 		cursorCol: g.NumCols - 1, // start at most recent week
 		repoPath:  repoPath,
 		username:  username,
+		gitName:   gitName,
+		gitEmail:  gitEmail,
 	}
 }
 
 func (m Model) Init() tea.Cmd {
 	return nil
 }
+
+// Committed reports whether commits were successfully generated during this session.
+func (m Model) Committed() bool { return m.committed }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -132,6 +145,43 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			default:
 				if len(msg.String()) == 1 {
 					m.pushInput += msg.String()
+				}
+			}
+			return m, nil
+		}
+
+		// When identity popup is open, route all keys to it.
+		if m.identityPopupOpen {
+			switch msg.String() {
+			case "esc":
+				m.identityPopupOpen = false
+			case "tab", "down", "up":
+				m.identityField = 1 - m.identityField
+			case "enter":
+				if m.identityField == 0 {
+					m.identityField = 1
+				} else {
+					m.gitName = strings.TrimSpace(m.identityNameInput)
+					m.gitEmail = strings.TrimSpace(m.identityEmailInput)
+					m.identityPopupOpen = false
+				}
+			case "backspace":
+				if m.identityField == 0 {
+					if len(m.identityNameInput) > 0 {
+						m.identityNameInput = m.identityNameInput[:len(m.identityNameInput)-1]
+					}
+				} else {
+					if len(m.identityEmailInput) > 0 {
+						m.identityEmailInput = m.identityEmailInput[:len(m.identityEmailInput)-1]
+					}
+				}
+			default:
+				if len(msg.String()) == 1 {
+					if m.identityField == 0 {
+						m.identityNameInput += msg.String()
+					} else {
+						m.identityEmailInput += msg.String()
+					}
 				}
 			}
 			return m, nil
@@ -242,6 +292,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.generateCmd()
 				}
 			}
+		case "I":
+			m.identityPopupOpen = true
+			m.identityField = 0
+			m.identityNameInput = m.gitName
+			m.identityEmailInput = m.gitEmail
 		case "P":
 			if m.generating || m.pushing {
 				m.status = "Wait for current operation to finish"
@@ -268,6 +323,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("Error: %v", msg.err)
 			m.statusErr = true
 		} else {
+			m.committed = true
 			m.status = fmt.Sprintf("Done! Commits written to: %s", m.repoPath)
 			m.statusErr = false
 		}
@@ -287,8 +343,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) generateCmd() tea.Cmd {
+	name, email := m.gitName, m.gitEmail
 	return func() tea.Msg {
-		err := commits.Generate(m.repoPath, m.g, nil)
+		err := commits.Generate(m.repoPath, m.g, name, email, nil)
 		return commitsDoneMsg{err: err}
 	}
 }
@@ -305,7 +362,7 @@ var dayLabels = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 // RenderGrid renders the contribution grid for g without interactive TUI mode.
 // The result can be printed to stdout as a static dashboard preview.
 func RenderGrid(g *grid.Grid) string {
-	m := NewModel(g, "", "")
+	m := NewModel(g, "", "", "", "")
 	m.noHelp = true
 	return m.View()
 }
@@ -390,6 +447,29 @@ func (m Model) View() string {
 		sb.WriteString("\n")
 	}
 
+	// Git identity — right-aligned to grid width, with a blank line gap below the grid
+	if !m.noHelp {
+		sb.WriteString("\n")
+		name := m.gitName
+		if name == "" {
+			name = "(not set)"
+		}
+		email := m.gitEmail
+		if email == "" {
+			email = "(not set)"
+		}
+		gridWidth := labelWidth + m.g.NumCols*cellStride
+		identityText := fmt.Sprintf("git: %s <%s>", name, email)
+		identityLine := lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#5a6a80")).
+			Background(AppBgColor).
+			Width(gridWidth).
+			Align(lipgloss.Right).
+			Render(identityText)
+		sb.WriteString(identityLine)
+		sb.WriteString("\n")
+	}
+
 	// Cursor info line — always show date, level, and commit count for focused cell
 	sb.WriteString("\n")
 	if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
@@ -422,6 +502,19 @@ func (m Model) View() string {
 	}
 
 	content := sb.String()
+
+	if m.identityPopupOpen {
+		popup := renderIdentityPopup(m.identityNameInput, m.identityEmailInput, m.identityField)
+		if m.width > 0 && m.height > 0 {
+			return lipgloss.Place(
+				m.width, m.height,
+				lipgloss.Center, lipgloss.Center,
+				popup,
+				lipgloss.WithWhitespaceBackground(AppBgColor),
+			)
+		}
+		return popup
+	}
 
 	if m.dayPopupOpen {
 		popup := renderDayPopup(m.g.ExcludedDays, m.g.ExcludedMonths, m.dayPopupCursor)

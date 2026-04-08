@@ -14,6 +14,8 @@ import (
 
 // Flags holds the parsed CLI options for headless/agentic mode.
 type Flags struct {
+	GitName            string
+	GitEmail           string
 	Randomize          bool
 	Min                int
 	Max                int
@@ -88,7 +90,7 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 	}
 
 	fmt.Printf("Generating commits for %d days in: %s\n", len(painted), repoPath)
-	err := commits.Generate(repoPath, g, func(cur, total int) {
+	err := commits.Generate(repoPath, g, flags.GitName, flags.GitEmail, func(cur, total int) {
 		fmt.Printf("\r  %d/%d days...", cur, total)
 	})
 	if err != nil {

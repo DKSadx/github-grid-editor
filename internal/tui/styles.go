@@ -200,6 +200,29 @@ func renderPushPopup(input string) string {
 	return popupStyle.Render(body)
 }
 
+// renderIdentityPopup renders the modal for setting git user name and email.
+// field 0 = name active, field 1 = email active.
+func renderIdentityPopup(nameInput, emailInput string, field int) string {
+	cursor := popupInputStyle.Render("█")
+
+	var nameDisplay, emailDisplay string
+	if field == 0 {
+		nameDisplay = popupInputStyle.Render(nameInput) + cursor
+		emailDisplay = popupHintStyle.Render(emailInput)
+	} else {
+		nameDisplay = popupHintStyle.Render(nameInput)
+		emailDisplay = popupInputStyle.Render(emailInput) + cursor
+	}
+
+	title := popupTitleStyle.Render("Set Git Identity")
+	nameLabel := fmt.Sprintf("Name:   %s", nameDisplay)
+	emailLabel := fmt.Sprintf("Email:  %s", emailDisplay)
+	hint := popupHintStyle.Render("tab / ↑↓  switch field  •  enter  confirm  •  esc  cancel")
+
+	body := fmt.Sprintf("%s\n\n%s\n%s\n\n%s", title, nameLabel, emailLabel, hint)
+	return popupStyle.Render(body)
+}
+
 // renderPopup renders the "set commit count" popup for the given date.
 // input is the digits typed so far (may be empty).
 func renderPopup(date, input string) string {

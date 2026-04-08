@@ -17,6 +17,7 @@ func helpText() string {
 		{"X", "exclude days (popup)"},
 		{"c", "clear all"},
 		{"g", "generate commits"},
+		{"P", "push to GitHub"},
 		{"↑↓←→  hjkl", "navigate"},
 		{"q", "quit"},
 	}

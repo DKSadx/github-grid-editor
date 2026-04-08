@@ -32,7 +32,7 @@ const cursorCellChar = "▄"
 
 // cellStyle returns the style for a base (unmodified) cell.
 func cellStyle(level int) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(LevelColors[level])
+	return lipgloss.NewStyle().Foreground(LevelColors[level]).Background(AppBgColor)
 }
 
 // cellStylePainted returns the style for a user-painted cell.
@@ -41,17 +41,18 @@ func cellStylePainted(level int) lipgloss.Style {
 	if level == 0 {
 		fg = lipgloss.Color("#5a6a80")
 	}
-	return lipgloss.NewStyle().Foreground(fg)
+	return lipgloss.NewStyle().Foreground(fg).Background(AppBgColor)
 }
 
 // cellStyleCursor returns the style for the keyboard cursor position.
 func cellStyleCursor(level int) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(CursorBorderColor)
+	return lipgloss.NewStyle().Foreground(CursorBorderColor).Background(AppBgColor)
 }
 
 // excludedLabelStyle is the day label style for excluded (non-editable) rows.
 var excludedLabelStyle = lipgloss.NewStyle().
 	Foreground(lipgloss.Color("#3d4a5c")).
+	Background(AppBgColor).
 	Width(4)
 
 // Dimmed level colors for excluded cells — same hue as LevelColors but darker.
@@ -65,42 +66,51 @@ var excludedLevelColors = [5]lipgloss.Color{
 
 // cellStyleExcluded returns a dimmed style for excluded cells that still conveys level.
 func cellStyleExcluded(level int) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(excludedLevelColors[level])
+	return lipgloss.NewStyle().Foreground(excludedLevelColors[level]).Background(AppBgColor)
 }
 
 // cellStyleExcludedCursor is the cursor style when the cursor is on an excluded cell.
-var cellStyleExcludedCursor = lipgloss.NewStyle().Foreground(lipgloss.Color("#5a6a80"))
+var cellStyleExcludedCursor = lipgloss.NewStyle().Foreground(lipgloss.Color("#5a6a80")).Background(AppBgColor)
 
 var (
 	titleStyle = lipgloss.NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Color("#cdd9e5"))
+			Foreground(lipgloss.Color("#cdd9e5")).
+			Background(AppBgColor)
 
 	labelStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#96a8b8")).
+			Background(AppBgColor).
 			Width(4)
 
 	monthLabelStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#96a8b8"))
+			Foreground(lipgloss.Color("#96a8b8")).
+			Background(AppBgColor)
 
 	statusStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#57ab5a"))
+			Foreground(lipgloss.Color("#57ab5a")).
+			Background(AppBgColor)
 
 	errorStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#f47067"))
+			Foreground(lipgloss.Color("#f47067")).
+			Background(AppBgColor)
 
 	helpStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#8090a8"))
+			Foreground(lipgloss.Color("#8090a8")).
+			Background(AppBgColor)
 
 	dimStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#5a6a80"))
+			Foreground(lipgloss.Color("#5a6a80")).
+			Background(AppBgColor)
 
 	keyStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#cdd9e5")).
-			Bold(true)
+			Bold(true).
+			Background(AppBgColor)
 
 	keyDescStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#8090a8"))
+			Foreground(lipgloss.Color("#8090a8")).
+			Background(AppBgColor)
 
 	popupStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -110,21 +120,35 @@ var (
 
 	popupTitleStyle = lipgloss.NewStyle().
 				Bold(true).
-				Foreground(lipgloss.Color("#cdd9e5"))
+				Foreground(lipgloss.Color("#cdd9e5")).
+				Background(AppBgColor)
 
 	popupInputStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#56f070")).
-				Bold(true)
+				Bold(true).
+				Background(AppBgColor)
 
 	popupHintStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.Color("#8090a8"))
+				Foreground(lipgloss.Color("#8090a8")).
+				Background(AppBgColor)
 )
 
 var dayPopupDayNames = [7]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 var dayPopupMonthNames = [12]string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 
-var popupCursorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#f78166"))
-var popupSectionStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#cdd9e5")).Bold(true)
+var popupCursorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#f78166")).Background(AppBgColor)
+var popupSectionStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#cdd9e5")).Bold(true).Background(AppBgColor)
+
+// bgSpaceStyle is a single space with the app background — used to fill gaps between grid cells.
+var bgSpaceStyle = lipgloss.NewStyle().Background(AppBgColor)
+
+// BgSpace is a pre-rendered single background-colored space.
+var BgSpace = bgSpaceStyle.Render(" ")
+
+// BgSpaces returns n background-colored spaces.
+func BgSpaces(n int) string {
+	return bgSpaceStyle.Render(strings.Repeat(" ", n))
+}
 
 func renderCheckItem(name string, checked bool, active bool) string {
 	var check string
@@ -159,6 +183,20 @@ func renderDayPopup(excludedDays [7]bool, excludedMonths [12]bool, cursor int) s
 	}
 
 	body := fmt.Sprintf("%s\n\n%s\n%s", title, sb.String(), hint)
+	return popupStyle.Render(body)
+}
+
+// renderPushPopup renders the modal that asks for a GitHub remote URL.
+func renderPushPopup(input string) string {
+	cursor := popupInputStyle.Render("█")
+	inputDisplay := popupInputStyle.Render(input) + cursor
+
+	title := popupTitleStyle.Render("Push to GitHub")
+	subtitle := popupHintStyle.Render("No remote origin set — enter the repo URL:")
+	field := fmt.Sprintf("URL: %s", inputDisplay)
+	hint := popupHintStyle.Render("enter  confirm  •  esc  cancel")
+
+	body := fmt.Sprintf("%s\n%s\n\n%s\n\n%s", title, subtitle, field, hint)
 	return popupStyle.Render(body)
 }
 

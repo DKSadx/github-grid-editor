@@ -1,11 +1,13 @@
 package commits
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/sadx/github-grid-editor/internal/grid"
 )
@@ -82,6 +84,67 @@ func ensureRepo(repoPath string) error {
 		}
 	}
 
+	return nil
+}
+
+// GetRemoteURL returns the configured remote origin URL, or an error if not set.
+func GetRemoteURL(repoPath string) (string, error) {
+	cmd := exec.Command("git", "remote", "get-url", "origin")
+	cmd.Dir = repoPath
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// SetRemoteURL adds a remote origin to the repo at the given URL.
+func SetRemoteURL(repoPath, url string) error {
+	cmd := exec.Command("git", "remote", "add", "origin", url)
+	cmd.Dir = repoPath
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git remote add: %s: %w", out, err)
+	}
+	return nil
+}
+
+// DoPush runs git push -u origin main. It captures output (safe to call from a TUI).
+func DoPush(repoPath string) error {
+	cmd := exec.Command("git", "push", "-u", "origin", "main")
+	cmd.Dir = repoPath
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git push: %s: %w", strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
+// Push pushes the repo to the remote origin. If no remote origin is configured,
+// it prompts the user for the GitHub repo URL on stdin, adds it, then pushes.
+func Push(repoPath string) error {
+	if _, err := GetRemoteURL(repoPath); err != nil {
+		fmt.Print("No remote origin found. Enter the GitHub repo URL: ")
+		reader := bufio.NewReader(os.Stdin)
+		rawURL, err := reader.ReadString('\n')
+		if err != nil {
+			return fmt.Errorf("reading URL: %w", err)
+		}
+		repoURL := strings.TrimSpace(rawURL)
+		if repoURL == "" {
+			return fmt.Errorf("no URL provided")
+		}
+		if err := SetRemoteURL(repoPath, repoURL); err != nil {
+			return err
+		}
+		fmt.Printf("Remote origin set to: %s\n", repoURL)
+	}
+	fmt.Println("Pushing to origin...")
+	push := exec.Command("git", "push", "-u", "origin", "main")
+	push.Dir = repoPath
+	push.Stdout = os.Stdout
+	push.Stderr = os.Stderr
+	if err := push.Run(); err != nil {
+		return fmt.Errorf("git push failed: %w", err)
+	}
 	return nil
 }
 

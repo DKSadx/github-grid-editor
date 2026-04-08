@@ -23,6 +23,7 @@ type Flags struct {
 	Generate           bool
 	DryRun             bool
 	ShowFinalDashboard bool
+	Push               bool
 }
 
 // Run applies the flag-driven operations to g and optionally generates commits.
@@ -93,7 +94,14 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("\nDone!\nTo push:\n  cd %q && git remote add origin <your-repo-url> && git push -u origin main\n", repoPath)
+	fmt.Printf("\nDone!\n")
+	if flags.Push {
+		if err := commits.Push(repoPath); err != nil {
+			return fmt.Errorf("push: %w", err)
+		}
+	} else {
+		fmt.Printf("To push:\n  cd %q && git remote add origin <your-repo-url> && git push -u origin main\n", repoPath)
+	}
 	return nil
 }
 

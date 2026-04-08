@@ -154,6 +154,7 @@ func printHelp() {
 		{"--generate", "", "Write commits to the repository", ""},
 		{"--dry-run", "", "Preview without writing any commits", ""},
 		{"--show-final-dashboard", "", "Print the contribution grid that would be generated", ""},
+		{"--push", "", "Push to GitHub after generating (prompts for remote URL if not set)", ""},
 	}))
 	sb.WriteString("\n")
 
@@ -234,6 +235,7 @@ func main() {
 	generateFlag        := flag.Bool("generate", false, "Generate commits after applying operations")
 	dryRunFlag          := flag.Bool("dry-run", false, "Preview operations without writing commits")
 	showDashboardFlag   := flag.Bool("show-final-dashboard", false, "Print the contribution grid that would be generated and exit")
+	pushFlag            := flag.Bool("push", false, "Push to GitHub after generating (adds remote origin if missing)")
 	skillsFlag          := flag.Bool("skills", false, "Print JSON skills manifest and exit")
 
 	flag.Parse()
@@ -269,7 +271,7 @@ func main() {
 
 	// ── Headless mode ─────────────────────────────────────────────────────────
 	isHeadless := *generateFlag || *dryRunFlag || *randomizeFlag ||
-		*excludeDays != "" || *excludeMonths != "" || *setDate != "" || *showDashboardFlag
+		*excludeDays != "" || *excludeMonths != "" || *setDate != "" || *showDashboardFlag || *pushFlag
 
 	if isHeadless {
 		flags := agent.Flags{
@@ -282,6 +284,7 @@ func main() {
 			Generate:           *generateFlag,
 			DryRun:             *dryRunFlag,
 			ShowFinalDashboard: *showDashboardFlag,
+			Push:               *pushFlag,
 		}
 		if err := agent.Run(g, rp, flags); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)

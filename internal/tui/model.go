@@ -24,6 +24,7 @@ type commitsProgressMsg struct {
 	current int
 	total   int
 }
+type pushDoneMsg struct{ err error }
 
 // Model is the bubbletea model.
 type Model struct {
@@ -45,6 +46,10 @@ type Model struct {
 	// day-exclusion popup state
 	dayPopupOpen   bool
 	dayPopupCursor int
+	// push popup state (asks for remote URL when none is set)
+	pushPopupOpen bool
+	pushInput     string
+	pushing       bool
 	// noHelp suppresses the keybinding help bar (used for --show-final-dashboard)
 	noHelp bool
 }
@@ -92,6 +97,41 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.g.ExcludedDays[m.dayPopupCursor] = !m.g.ExcludedDays[m.dayPopupCursor]
 				} else {
 					m.g.ExcludedMonths[m.dayPopupCursor-grid.Rows] = !m.g.ExcludedMonths[m.dayPopupCursor-grid.Rows]
+				}
+			}
+			return m, nil
+		}
+
+		// When push-URL popup is open, route all keys to it.
+		if m.pushPopupOpen {
+			switch msg.String() {
+			case "esc":
+				m.pushPopupOpen = false
+				m.pushInput = ""
+			case "enter":
+				url := strings.TrimSpace(m.pushInput)
+				if url == "" {
+					m.status = "No URL entered"
+					m.statusErr = true
+					m.pushPopupOpen = false
+				} else if err := commits.SetRemoteURL(m.repoPath, url); err != nil {
+					m.status = fmt.Sprintf("Error: %v", err)
+					m.statusErr = true
+					m.pushPopupOpen = false
+				} else {
+					m.pushPopupOpen = false
+					m.pushing = true
+					m.status = "Pushing to GitHub..."
+					m.statusErr = false
+					return m, m.pushCmd()
+				}
+			case "backspace":
+				if len(m.pushInput) > 0 {
+					m.pushInput = m.pushInput[:len(m.pushInput)-1]
+				}
+			default:
+				if len(msg.String()) == 1 {
+					m.pushInput += msg.String()
 				}
 			}
 			return m, nil
@@ -202,6 +242,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.generateCmd()
 				}
 			}
+		case "P":
+			if m.generating || m.pushing {
+				m.status = "Wait for current operation to finish"
+				m.statusErr = true
+			} else if _, err := commits.GetRemoteURL(m.repoPath); err != nil {
+				m.pushPopupOpen = true
+				m.pushInput = ""
+			} else {
+				m.pushing = true
+				m.status = "Pushing to GitHub..."
+				m.statusErr = false
+				return m, m.pushCmd()
+			}
 		}
 
 	case commitsProgressMsg:
@@ -218,6 +271,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("Done! Commits written to: %s", m.repoPath)
 			m.statusErr = false
 		}
+
+	case pushDoneMsg:
+		m.pushing = false
+		if msg.err != nil {
+			m.status = fmt.Sprintf("Push failed: %v", msg.err)
+			m.statusErr = true
+		} else {
+			m.status = "Pushed to GitHub successfully!"
+			m.statusErr = false
+		}
 	}
 
 	return m, nil
@@ -227,6 +290,13 @@ func (m Model) generateCmd() tea.Cmd {
 	return func() tea.Msg {
 		err := commits.Generate(m.repoPath, m.g, nil)
 		return commitsDoneMsg{err: err}
+	}
+}
+
+func (m Model) pushCmd() tea.Cmd {
+	return func() tea.Msg {
+		err := commits.DoPush(m.repoPath)
+		return pushDoneMsg{err: err}
 	}
 }
 
@@ -269,7 +339,7 @@ func (m Model) View() string {
 				}
 			}
 		}
-		sb.WriteString(strings.Repeat(" ", labelWidth))
+		sb.WriteString(BgSpaces(labelWidth))
 		sb.WriteString(monthLabelStyle.Render(string(buf)))
 		sb.WriteString("\n")
 	}
@@ -289,7 +359,7 @@ func (m Model) View() string {
 		for col := 0; col < m.g.NumCols; col++ {
 			c := m.g.CellAt(row, col)
 			if c == nil {
-				sb.WriteString(strings.Repeat(" ", cellStride))
+				sb.WriteString(BgSpaces(cellStride))
 				continue
 			}
 
@@ -315,7 +385,7 @@ func (m Model) View() string {
 			// One space gap. The cell char (▄) renders as 2 visual columns,
 			// so total visual stride = 2 + 1 = 3, matching cellStride=3.
 			sb.WriteString(block)
-			sb.WriteString(" ")
+			sb.WriteString(BgSpace)
 		}
 		sb.WriteString("\n")
 	}
@@ -372,6 +442,19 @@ func (m Model) View() string {
 			date = c.Date.Format("2006-01-02")
 		}
 		popup := renderPopup(date, m.popupInput)
+		if m.width > 0 && m.height > 0 {
+			return lipgloss.Place(
+				m.width, m.height,
+				lipgloss.Center, lipgloss.Center,
+				popup,
+				lipgloss.WithWhitespaceBackground(AppBgColor),
+			)
+		}
+		return popup
+	}
+
+	if m.pushPopupOpen {
+		popup := renderPushPopup(m.pushInput)
 		if m.width > 0 && m.height > 0 {
 			return lipgloss.Place(
 				m.width, m.height,

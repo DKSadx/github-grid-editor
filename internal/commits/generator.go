@@ -40,6 +40,13 @@ func IsIdentityACKed(repoPath, name, email string) bool {
 	return len(lines) == 2 && lines[0] == name && lines[1] == email
 }
 
+// HasExistingCommits reports whether the repo at repoPath has at least one commit.
+// Returns false if repoPath does not exist, is not a git repo, or has no commits.
+func HasExistingCommits(repoPath string) bool {
+	cmd := exec.Command("git", "-C", repoPath, "rev-parse", "--verify", "HEAD")
+	return cmd.Run() == nil
+}
+
 // AckIdentity writes name and email to <repoPath>/.git/ggce-identity so that
 // IsIdentityACKed returns true on subsequent runs with the same identity.
 // It creates the .git directory if it does not yet exist.

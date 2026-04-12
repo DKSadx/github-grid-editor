@@ -106,8 +106,8 @@ func printHelp() {
 	sb.WriteString("\n")
 
 	sb.WriteString(renderSection("SOURCE", []flagEntry{
-		{"-user", "<username>", "GitHub username — pre-loads their contribution graph as a baseline", ""},
-		{"--path", "<dir>", "Git repository where commits are written (omit to be prompted for current directory)", ""},
+		{"-u, --user", "<username>", "GitHub username — pre-loads their contribution graph as a baseline", ""},
+		{"-p, --path", "<dir>", "Git repository where commits are written (omit to be prompted for current directory)", ""},
 		{"--git-name", "<name>", "Git author name for commits", "from ~/.gitconfig"},
 		{"--git-email", "<email>", "Git author email for commits", "from ~/.gitconfig"},
 	}))
@@ -172,7 +172,7 @@ func printHelp() {
 		{"Interactive TUI", "github-grid-editor"},
 		{"Random commits, no weekends", "github-grid-editor --randomize --exclude-days weekend --generate"},
 		{"Preview before generating", "github-grid-editor --randomize --min 5 --max 20 --exclude-days weekend --dry-run"},
-		{"Load user data, then boost", "github-grid-editor -user octocat --randomize --min 1 --max 10 --generate"},
+		{"Load user data, then boost", "github-grid-editor --user DKSadx --randomize --min 1 --max 10 --generate"},
 		{"Skip December and weekends", "github-grid-editor --randomize --exclude-days weekend --exclude-months dec --generate"},
 		{"Pin specific dates to zero", "github-grid-editor --set-date 2025-12-25=0,2026-01-01=0 --generate"},
 		{"Print JSON skills manifest", "github-grid-editor --skills"},
@@ -228,7 +228,9 @@ func main() {
 	flag.Usage = printHelp
 
 	username      := flag.String("user", "", "GitHub username to fetch and overlay contribution graph")
+	flag.StringVar(username, "u", "", "Shorthand for --user")
 	repoPath      := flag.String("path", "", "Path for the commit repo (omit to be prompted for current directory)")
+	flag.StringVar(repoPath, "p", "", "Shorthand for --path")
 	gitNameFlag   := flag.String("git-name", "", "Git author name for commits (default: from ~/.gitconfig)")
 	gitEmailFlag  := flag.String("git-email", "", "Git author email for commits (default: from ~/.gitconfig)")
 	randomizeFlag := flag.Bool("randomize", false, "Assign random commit counts to all non-excluded days")
@@ -285,28 +287,68 @@ func main() {
 			os.Exit(1)
 		}
 		if !yes {
-			fmt.Println("Use --path <dir> to specify the repo location.")
-			os.Exit(0)
+			provide, err := prompt.YesNo("Provide a custom repo path?", "you can also pass -p, --path <dir> next time")
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			if !provide {
+				os.Exit(0)
+			}
+			path, ok, err := prompt.Input("Repo path:")
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			if !ok || path == "" {
+				os.Exit(0)
+			}
+			rp = path
+		} else {
+			rp = cwd
 		}
-		rp = cwd
+	}
+
+	// ── Guard: reject repos that already have commits ─────────────────────────
+	if commits.HasExistingCommits(rp) {
+		fmt.Fprintf(os.Stderr, "Error: the repository at %q already has commits.\n", rp)
+		fmt.Fprintf(os.Stderr, "github-grid-editor only writes to empty (or new) repos to avoid inconsistencies.\n")
+		fmt.Fprintf(os.Stderr, "Please provide a path to an empty or non-existent directory.\n")
+		os.Exit(1)
 	}
 
 	// ── Confirm git identity (once per repo) ──────────────────────────────────
 	if *gitNameFlag == "" && *gitEmailFlag == "" && !commits.IsIdentityACKed(rp, gitName, gitEmail) {
 		// Identity came from global gitconfig and has not been confirmed for this repo.
-		fmt.Fprintf(os.Stderr, "Using git identity from ~/.gitconfig:\n")
-		fmt.Fprintf(os.Stderr, "  Name:  %s\n", gitName)
-		fmt.Fprintf(os.Stderr, "  Email: %s\n\n", gitEmail)
-		fmt.Fprintf(os.Stderr, "To set explicitly: --git-name \"...\" --git-email \"...\"\n\n")
-		fmt.Fprintf(os.Stderr, "Continue? [y/N] ")
-		var answer string
-		fmt.Scanln(&answer)
-		answer = strings.TrimSpace(strings.ToLower(answer))
-		if answer != "y" && answer != "yes" {
+		yes, err := prompt.YesNo("Use git identity from ~/.gitconfig?", gitName+" <"+gitEmail+">")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		if !yes {
 			os.Exit(0)
 		}
 		if err := commits.AckIdentity(rp, gitName, gitEmail); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not save identity confirmation: %v\n", err)
+		}
+	}
+
+	// ── Optionally load remote GitHub grid ───────────────────────────────────
+	if *username == "" {
+		load, err := prompt.YesNo("Load GitHub contribution graph as baseline?", "skip to start with a blank grid")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		if load {
+			name, ok, err := prompt.Input("GitHub username:")
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			if ok && name != "" {
+				*username = name
+			}
 		}
 	}
 

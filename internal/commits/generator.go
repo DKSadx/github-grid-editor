@@ -2,12 +2,14 @@ package commits
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/sadx/github-grid-editor/internal/grid"
 )
@@ -62,18 +64,19 @@ func AckIdentity(repoPath, name, email string) error {
 	)
 }
 
-// Generate creates dummy commits in repoPath for all user-painted cells in g.
-// If repoPath does not exist, it will be created and initialized as a git repo.
-// name and email are used as the git author/committer identity; if empty, fallback
-// defaults are used so commits never fail on unconfigured systems.
-// progressFn is called after each date's commits are written (may be nil).
+// Generate creates commits in repoPath for all user-painted cells in g using
+// git fast-import. repoPath must be empty (no existing commits) — call
+// HasExistingCommits before invoking if you need to surface this to the user.
+// If repoPath does not exist it will be created and initialized as a git repo.
+// name and email are used as git author/committer identity; empty strings fall
+// back to safe defaults. progressFn is called after each date's commits are
+// written (may be nil).
 func Generate(repoPath string, g *grid.Grid, name, email string, progressFn ProgressFunc) error {
 	painted := g.PaintedCells()
 	if len(painted) == 0 {
 		return fmt.Errorf("no painted cells to generate commits for")
 	}
 
-	// Apply fallbacks so commits never fail on unconfigured systems.
 	if name == "" {
 		name = "GitHub Grid Editor"
 	}
@@ -82,36 +85,20 @@ func Generate(repoPath string, g *grid.Grid, name, email string, progressFn Prog
 	}
 
 	// Sort by date ascending (PaintedCells already returns in col-major order,
-	// but sort explicitly for safety)
+	// but sort explicitly for safety).
 	sort.Slice(painted, func(i, j int) bool {
 		return painted[i].Date.Before(painted[j].Date)
 	})
 
-	// Initialize repo if needed and configure identity.
 	if err := ensureRepo(repoPath, name, email); err != nil {
 		return fmt.Errorf("initializing repo: %w", err)
 	}
 
-	total := len(painted)
-	for i, cell := range painted {
-		count := cell.EffectiveCount()
-
-		dateStr := cell.Date.Format("2006-01-02T12:00:00+00:00")
-
-		for n := 0; n < count; n++ {
-			if err := makeCommit(repoPath, dateStr); err != nil {
-				return fmt.Errorf("commit for %s: %w", cell.Date.Format("2006-01-02"), err)
-			}
-		}
-
-		if progressFn != nil {
-			if !progressFn(i+1, total) {
-				return fmt.Errorf("generation cancelled")
-			}
-		}
+	if HasExistingCommits(repoPath) {
+		return fmt.Errorf("repo already has commits; generation is only allowed on empty repos to avoid inconsistencies")
 	}
 
-	return nil
+	return generateWithFastImport(repoPath, painted, name, email, progressFn)
 }
 
 // ensureRepo creates and git-inits repoPath if it doesn't already exist,
@@ -141,6 +128,77 @@ func ensureRepo(repoPath, name, email string) error {
 		if out, err := c.CombinedOutput(); err != nil {
 			return fmt.Errorf("git config: %s: %w", out, err)
 		}
+	}
+
+	return nil
+}
+
+// generateWithFastImport streams all commits to a single git fast-import process.
+// Caller must guarantee repoPath is an empty (no commits) git repo.
+func generateWithFastImport(repoPath string, painted []grid.Cell, name, email string, progressFn ProgressFunc) error {
+	cmd := exec.Command("git", "fast-import", "--quiet")
+	cmd.Dir = repoPath
+
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return fmt.Errorf("fast-import stdin pipe: %w", err)
+	}
+
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("starting git fast-import: %w", err)
+	}
+
+	w := bufio.NewWriter(stdin)
+	const msg = "contribution"
+	total := len(painted)
+	mark := 1
+
+	for i, cell := range painted {
+		count := cell.EffectiveCount()
+		noon := time.Date(cell.Date.Year(), cell.Date.Month(), cell.Date.Day(), 12, 0, 0, 0, time.UTC)
+		dateStr := fmt.Sprintf("%d +0000", noon.Unix())
+
+		for range count {
+			fmt.Fprintf(w, "commit refs/heads/main\n")
+			fmt.Fprintf(w, "mark :%d\n", mark)
+			fmt.Fprintf(w, "author %s <%s> %s\n", name, email, dateStr)
+			fmt.Fprintf(w, "committer %s <%s> %s\n", name, email, dateStr)
+			fmt.Fprintf(w, "data %d\n%s\n", len(msg), msg)
+			if mark > 1 {
+				fmt.Fprintf(w, "from :%d\n", mark-1)
+			}
+			fmt.Fprintf(w, "\n")
+			mark++
+		}
+
+		if progressFn != nil {
+			if !progressFn(i+1, total) {
+				stdin.Close()
+				cmd.Wait()
+				return fmt.Errorf("generation cancelled")
+			}
+		}
+	}
+
+	if err := w.Flush(); err != nil {
+		stdin.Close()
+		cmd.Wait()
+		return fmt.Errorf("flushing to fast-import: %w", err)
+	}
+	stdin.Close()
+
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("git fast-import: %s: %w", strings.TrimSpace(stderr.String()), err)
+	}
+
+	// Ensure HEAD points to main regardless of init.defaultBranch config.
+	symref := exec.Command("git", "symbolic-ref", "HEAD", "refs/heads/main")
+	symref.Dir = repoPath
+	if out, err := symref.CombinedOutput(); err != nil {
+		return fmt.Errorf("updating HEAD: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 
 	return nil
@@ -207,20 +265,3 @@ func Push(repoPath string) error {
 	return nil
 }
 
-// makeCommit creates a single empty commit with the given ISO date.
-func makeCommit(repoPath, dateStr string) error {
-	cmd := exec.Command(
-		"git", "commit",
-		"--allow-empty",
-		"-m", "contribution",
-	)
-	cmd.Dir = repoPath
-	cmd.Env = append(os.Environ(),
-		fmt.Sprintf("GIT_AUTHOR_DATE=%s", dateStr),
-		fmt.Sprintf("GIT_COMMITTER_DATE=%s", dateStr),
-	)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: %w", out, err)
-	}
-	return nil
-}

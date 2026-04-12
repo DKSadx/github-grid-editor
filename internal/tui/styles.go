@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -220,6 +221,19 @@ func renderIdentityPopup(nameInput, emailInput string, field int) string {
 	hint := popupHintStyle.Render("tab / ↑↓  switch field  •  enter  confirm  •  esc  cancel")
 
 	body := fmt.Sprintf("%s\n\n%s\n%s\n\n%s", title, nameLabel, emailLabel, hint)
+	return popupStyle.Render(body)
+}
+
+// renderYearPopup renders the year selection modal.
+func renderYearPopup(input string) string {
+	cursor := popupInputStyle.Render("█")
+	inputDisplay := popupInputStyle.Render(input) + cursor
+
+	title := popupTitleStyle.Render("Change year")
+	field := fmt.Sprintf("Year: %s", inputDisplay)
+	hint := popupHintStyle.Render(fmt.Sprintf("2005–%d  •  enter  confirm  •  esc  cancel", time.Now().Year()))
+
+	body := fmt.Sprintf("%s\n\n%s\n\n%s", title, field, hint)
 	return popupStyle.Render(body)
 }
 

@@ -5,12 +5,14 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/sadx/github-grid-editor/internal/commits"
 	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/sadx/github-grid-editor/internal/scraper"
 )
 
 const (
@@ -20,11 +22,26 @@ const (
 
 // Messages
 type commitsDoneMsg struct{ err error }
+type pushDoneMsg struct{ err error }
+type contributionsFetchedMsg struct {
+	g   *grid.Grid
+	err error
+}
+
+// progressUpdate is sent through the progress channel from the commit goroutine.
+type progressUpdate struct {
+	current int
+	total   int
+	err     error
+	done    bool
+}
+
+// commitsProgressMsg carries a progress snapshot and the channel to read the next update from.
 type commitsProgressMsg struct {
 	current int
 	total   int
+	ch      <-chan progressUpdate
 }
-type pushDoneMsg struct{ err error }
 
 // Model is the bubbletea model.
 type Model struct {
@@ -53,6 +70,11 @@ type Model struct {
 	pushInput     string
 	pushing       bool
 	committed     bool
+	// year popup state
+	year          int
+	yearPopupOpen bool
+	yearInput     string
+	fetchingYear  bool
 	// identity popup state (set git user name / email)
 	identityPopupOpen  bool
 	identityField      int // 0 = name, 1 = email
@@ -60,10 +82,13 @@ type Model struct {
 	identityEmailInput string
 	// noHelp suppresses the keybinding help bar (used for --show-final-dashboard)
 	noHelp bool
+	// cancelCh is closed to signal the commit goroutine to stop.
+	cancelCh   chan struct{}
+	escPending bool // true after first esc press during generation (waiting for second)
 }
 
 // NewModel creates a new TUI model.
-func NewModel(g *grid.Grid, repoPath, username, gitName, gitEmail string) Model {
+func NewModel(g *grid.Grid, repoPath, username, gitName, gitEmail string, year int) Model {
 	return Model{
 		g:         g,
 		cursorRow: 0,
@@ -72,6 +97,7 @@ func NewModel(g *grid.Grid, repoPath, username, gitName, gitEmail string) Model 
 		username:  username,
 		gitName:   gitName,
 		gitEmail:  gitEmail,
+		year:      year,
 	}
 }
 
@@ -90,6 +116,46 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 
 	case tea.KeyMsg:
+		// Year popup: route all keys to it.
+		if m.yearPopupOpen {
+			switch msg.String() {
+			case "esc":
+				m.yearPopupOpen = false
+				m.yearInput = ""
+			case "enter":
+				y, err := strconv.Atoi(m.yearInput)
+				currentYear := time.Now().Year()
+				if err != nil || y < 2005 || y > currentYear {
+					m.status = fmt.Sprintf("Invalid year — enter a year between 2005 and %d", currentYear)
+					m.statusErr = true
+					m.yearPopupOpen = false
+					m.yearInput = ""
+				} else {
+					m.year = y
+					m.yearPopupOpen = false
+					m.yearInput = ""
+					if m.username != "" {
+						m.fetchingYear = true
+						m.status = fmt.Sprintf("Fetching contributions for %d…", y)
+						m.statusErr = false
+						return m, m.fetchContributionsCmd(y)
+					}
+					m.g = grid.NewBlankGridForYear(y)
+					m.cursorCol = m.g.NumCols - 1
+					m.cursorRow = 0
+				}
+			case "backspace":
+				if len(m.yearInput) > 0 {
+					m.yearInput = m.yearInput[:len(m.yearInput)-1]
+				}
+			default:
+				if len(msg.String()) == 1 && msg.String()[0] >= '0' && msg.String()[0] <= '9' && len(m.yearInput) < 4 {
+					m.yearInput += msg.String()
+				}
+			}
+			return m, nil
+		}
+
 		// Exclude days/months popup: handle before everything else.
 		// Cursor 0-6 = days (Sun-Sat), 7-18 = months (Jan-Dec).
 		if m.dayPopupOpen {
@@ -228,6 +294,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		// Esc-esc cancels an in-progress generation.
+		if msg.String() == "esc" && m.generating {
+			if m.escPending {
+				if m.cancelCh != nil {
+					close(m.cancelCh)
+					m.cancelCh = nil
+				}
+				m.escPending = false
+			} else {
+				m.escPending = true
+			}
+			return m, nil
+		}
+		// Any other key resets the pending-esc state.
+		if m.generating {
+			m.escPending = false
+		}
+
 		if isQuitKey(msg) {
 			return m, tea.Quit
 		}
@@ -298,10 +382,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.status = "Nothing to generate — paint some cells first"
 					m.statusErr = true
 				} else {
+					m.cancelCh = make(chan struct{})
 					m.generating = true
+					m.escPending = false
 					m.genCurrent = 0
 					m.genTotal = 0
-					m.status = "Generating commits..."
+					m.status = ""
 					m.statusErr = false
 					return m, m.generateCmd()
 				}
@@ -311,6 +397,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.identityField = 0
 			m.identityNameInput = m.gitName
 			m.identityEmailInput = m.gitEmail
+		case "y":
+			if !m.generating && !m.fetchingYear {
+				m.yearPopupOpen = true
+				if m.year != 0 {
+					m.yearInput = fmt.Sprintf("%d", m.year)
+				} else {
+					m.yearInput = fmt.Sprintf("%d", time.Now().Year())
+				}
+			}
 		case "P":
 			if m.generating || m.pushing {
 				m.status = "Wait for current operation to finish"
@@ -329,13 +424,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case commitsProgressMsg:
 		m.genCurrent = msg.current
 		m.genTotal = msg.total
-		m.status = fmt.Sprintf("Generating... %d/%d days", msg.current, msg.total)
+		m.status = ""
+		return m, listenProgress(msg.ch)
 
 	case commitsDoneMsg:
 		m.generating = false
+		m.escPending = false
 		if msg.err != nil {
-			m.status = fmt.Sprintf("Error: %v", msg.err)
-			m.statusErr = true
+			if msg.err.Error() == "generation cancelled" {
+				m.status = "cancelled"
+				m.statusErr = false
+			} else {
+				m.status = fmt.Sprintf("Error: %v", msg.err)
+				m.statusErr = true
+			}
 		} else {
 			m.committed = true
 			m.status = fmt.Sprintf("Done! Commits written to: %s", m.repoPath)
@@ -351,6 +453,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "Pushed to GitHub successfully!"
 			m.statusErr = false
 		}
+
+	case contributionsFetchedMsg:
+		m.fetchingYear = false
+		if msg.err != nil {
+			m.status = fmt.Sprintf("Error fetching contributions: %v", msg.err)
+			m.statusErr = true
+		} else {
+			m.g = msg.g
+			m.cursorCol = m.g.NumCols - 1
+			m.cursorRow = 0
+			m.status = fmt.Sprintf("Loaded contributions for %d", m.year)
+			m.statusErr = false
+		}
 	}
 
 	return m, nil
@@ -358,9 +473,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) generateCmd() tea.Cmd {
 	name, email := m.gitName, m.gitEmail
+	cancelCh := m.cancelCh
+	ch := make(chan progressUpdate, 4)
+	go func() {
+		err := commits.Generate(m.repoPath, m.g, name, email, func(current, total int) bool {
+			select {
+			case <-cancelCh:
+				return false
+			default:
+				ch <- progressUpdate{current: current, total: total}
+				return true
+			}
+		})
+		ch <- progressUpdate{done: true, err: err}
+	}()
+	return listenProgress(ch)
+}
+
+// listenProgress returns a Cmd that reads the next progress update from ch.
+func listenProgress(ch <-chan progressUpdate) tea.Cmd {
 	return func() tea.Msg {
-		err := commits.Generate(m.repoPath, m.g, name, email, nil)
-		return commitsDoneMsg{err: err}
+		u := <-ch
+		if u.done {
+			return commitsDoneMsg{err: u.err}
+		}
+		return commitsProgressMsg{current: u.current, total: u.total, ch: ch}
 	}
 }
 
@@ -371,12 +508,25 @@ func (m Model) pushCmd() tea.Cmd {
 	}
 }
 
+func (m Model) fetchContributionsCmd(year int) tea.Cmd {
+	username := m.username
+	return func() tea.Msg {
+		counts, err := scraper.FetchContributions(username, year)
+		if err != nil {
+			return contributionsFetchedMsg{err: err}
+		}
+		levels := scraper.ComputeLevels(counts)
+		g := grid.NewGridFromCellsForYear(levels, counts, year)
+		return contributionsFetchedMsg{g: g}
+	}
+}
+
 var dayLabels = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
 // RenderGrid renders the contribution grid for g without interactive TUI mode.
 // The result can be printed to stdout as a static dashboard preview.
 func RenderGrid(g *grid.Grid) string {
-	m := NewModel(g, "", "", "", "")
+	m := NewModel(g, "", "", "", "", 0)
 	m.noHelp = true
 	return m.View()
 }
@@ -388,6 +538,9 @@ func (m Model) View() string {
 	title := "GitHub Grid Editor"
 	if m.username != "" {
 		title += " — " + m.username
+	}
+	if m.year != 0 {
+		title += fmt.Sprintf(" (%d)", m.year)
 	}
 	sb.WriteString(titleStyle.Render(title))
 	sb.WriteString("\n")
@@ -475,7 +628,7 @@ func (m Model) View() string {
 		gridWidth := labelWidth + m.g.NumCols*cellStride
 		identityText := fmt.Sprintf("git: %s <%s>", name, email)
 		identityLine := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#5a6a80")).
+			Foreground(lipgloss.Color("#e8c84a")).
 			Background(AppBgColor).
 			Width(gridWidth).
 			Align(lipgloss.Right).
@@ -503,7 +656,27 @@ func (m Model) View() string {
 
 	// Status / help bar
 	sb.WriteString("\n")
-	if m.status != "" {
+	if m.generating && m.genTotal > 0 {
+		// Progress bar
+		const barWidth = 30
+		filled := barWidth * m.genCurrent / m.genTotal
+		bar := strings.Repeat("█", filled) + strings.Repeat("░", barWidth-filled)
+		label := fmt.Sprintf(" %d/%d days", m.genCurrent, m.genTotal)
+		var cancelHint string
+		if m.escPending {
+			cancelHint = dimStyle.Render("  press esc again to cancel")
+		} else {
+			cancelHint = dimStyle.Render("  (esc esc to cancel)")
+		}
+		sb.WriteString(statusStyle.Render("Generating... ["+bar+"]"+label) + cancelHint)
+		sb.WriteString("\n\n")
+	} else if m.generating {
+		sb.WriteString(statusStyle.Render("Generating commits...") + dimStyle.Render("  (esc esc to cancel)"))
+		sb.WriteString("\n\n")
+	} else if m.status == "cancelled" {
+		sb.WriteString(statusStyle.Render("Cancelled") + dimStyle.Render("  press g to continue"))
+		sb.WriteString("\n\n")
+	} else if m.status != "" {
 		if m.statusErr {
 			sb.WriteString(errorStyle.Render(m.status))
 		} else {
@@ -562,6 +735,19 @@ func (m Model) View() string {
 
 	if m.pushPopupOpen {
 		popup := renderPushPopup(m.pushInput)
+		if m.width > 0 && m.height > 0 {
+			return lipgloss.Place(
+				m.width, m.height,
+				lipgloss.Center, lipgloss.Center,
+				popup,
+				lipgloss.WithWhitespaceBackground(AppBgColor),
+			)
+		}
+		return popup
+	}
+
+	if m.yearPopupOpen {
+		popup := renderYearPopup(m.yearInput)
 		if m.width > 0 && m.height > 0 {
 			return lipgloss.Place(
 				m.width, m.height,

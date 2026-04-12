@@ -16,9 +16,14 @@ import (
 const userAgent = "github-grid-editor/1.0"
 
 // FetchContributions fetches and parses the public GitHub contribution graph
-// for the given username. Returns a map of "YYYY-MM-DD" → raw contribution count.
-func FetchContributions(username string) (map[string]int, error) {
+// for the given username. Pass year=0 for the default (current) year view;
+// pass a non-zero year to fetch that specific calendar year.
+// Returns a map of "YYYY-MM-DD" → raw contribution count.
+func FetchContributions(username string, year int) (map[string]int, error) {
 	url := fmt.Sprintf("https://github.com/users/%s/contributions", username)
+	if year != 0 {
+		url += fmt.Sprintf("?from=%d-01-01&to=%d-12-31", year, year)
+	}
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	req, err := http.NewRequest("GET", url, nil)

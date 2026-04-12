@@ -76,7 +76,7 @@ func NewModel(g *grid.Grid, repoPath, username, gitName, gitEmail string) Model 
 }
 
 func (m Model) Init() tea.Cmd {
-	return nil
+	return tea.EnableBracketedPaste
 }
 
 // Committed reports whether commits were successfully generated during this session.
@@ -143,7 +143,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.pushInput = m.pushInput[:len(m.pushInput)-1]
 				}
 			default:
-				if len(msg.String()) == 1 {
+				if msg.Paste {
+					m.pushInput += string(msg.Runes)
+				} else if len(msg.String()) == 1 {
 					m.pushInput += msg.String()
 				}
 			}
@@ -176,11 +178,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 				}
 			default:
-				if len(msg.String()) == 1 {
+				var text string
+				if msg.Paste {
+					text = string(msg.Runes)
+				} else if len(msg.String()) == 1 {
+					text = msg.String()
+				}
+				if text != "" {
 					if m.identityField == 0 {
-						m.identityNameInput += msg.String()
+						m.identityNameInput += text
 					} else {
-						m.identityEmailInput += msg.String()
+						m.identityEmailInput += text
 					}
 				}
 			}
@@ -207,7 +215,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			default:
 				// Accept digit characters only.
-				if len(msg.String()) == 1 && msg.String()[0] >= '0' && msg.String()[0] <= '9' {
+				if msg.Paste {
+					for _, ch := range msg.Runes {
+						if ch >= '0' && ch <= '9' {
+							m.popupInput += string(ch)
+						}
+					}
+				} else if len(msg.String()) == 1 && msg.String()[0] >= '0' && msg.String()[0] <= '9' {
 					m.popupInput += msg.String()
 				}
 			}

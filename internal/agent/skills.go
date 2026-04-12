@@ -95,7 +95,7 @@ func buildManifest(skillPath string) skillsManifest {
 		Usage:       "github-grid-editor [flags]",
 		Flags: []flagDef{
 			{Flag: "-user", Type: "string", Description: "GitHub username — pre-loads their existing contribution graph as a baseline before applying any operations."},
-			{Flag: "-repo", Type: "string", Default: "$TMPDIR/github-grid-commits", Description: "Path to the git repository where commits are written."},
+			{Flag: "--path", Type: "string", Description: "Path to the git repository where commits are written. If omitted, the tool prompts whether to use the current directory."},
 			{Flag: "--exclude-days", Type: "string", Description: "Comma-separated days to skip. Values: sun mon tue wed thu fri sat (or full names). Shortcuts: weekend (sat+sun), weekday (mon–fri)."},
 			{Flag: "--exclude-months", Type: "string", Description: "Comma-separated months to skip. Values: jan feb mar apr may jun jul aug sep oct nov dec."},
 			{Flag: "--randomize", Type: "bool", Description: "Assign a random commit count (between --min and --max) to every non-excluded, non-future day in the grid."},
@@ -115,7 +115,7 @@ func buildManifest(skillPath string) skillsManifest {
 			{Description: "Show the final contribution grid before committing to generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard"},
 			{Description: "Show dashboard and then generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard --generate"},
 			{Description: "Set specific dates to specific commit counts", Command: "github-grid-editor --set-date 2025-12-25=0,2026-01-01=5 --generate"},
-			{Description: "Weekdays only, custom repo path", Command: "github-grid-editor --randomize --exclude-days weekend -repo /path/to/my-commits-repo --generate"},
+			{Description: "Weekdays only, custom repo path", Command: "github-grid-editor --randomize --exclude-days weekend --path /path/to/my-commits-repo --generate"},
 		},
 		Install: installInfo{
 			Description: "Installs this tool as a Claude Code skill, enabling natural-language use via Claude Code.",
@@ -200,7 +200,7 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 | Flag | Description |
 |---|---|
 | ` + "`-user <username>`" + ` | Pre-load a GitHub user's existing contribution graph |
-| ` + "`-repo <path>`" + ` | Output git repo (default: ` + "`$TMPDIR/github-grid-commits`" + `) |
+| ` + "`--path <dir>`" + ` | Output git repo (omit to be prompted for current directory) |
 | ` + "`--randomize`" + ` | Random commits on all non-excluded days |
 | ` + "`--min N`" + ` / ` + "`--max N`" + ` | Commit range for ` + "`--randomize`" + ` (default: 1–50) |
 | ` + "`--exclude-days <days>`" + ` | Skip: ` + "`sun mon tue wed thu fri sat`" + `, or ` + "`weekend`" + ` / ` + "`weekday`" + ` |
@@ -226,7 +226,7 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 ` + exe + ` --set-date 2025-12-25=0,2026-01-01=0 --generate
 
 # Custom output repo
-` + exe + ` --randomize --exclude-days weekend -repo ~/my-contrib-repo --generate
+` + exe + ` --randomize --exclude-days weekend --path ~/my-contrib-repo --generate
 
 # Preview the grid visually before deciding to generate
 ` + exe + ` --randomize --exclude-days weekend --show-final-dashboard
@@ -237,7 +237,7 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 The tool prints push instructions. Share them with the user:
 
 ` + "```" + `bash
-cd "/tmp/github-grid-commits" && git remote add origin <your-repo-url> && git push -u origin main
+cd "<repo-path>" && git remote add origin <your-repo-url> && git push -u origin main
 ` + "```" + `
 `
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	tea "github.com/charmbracelet/bubbletea"
@@ -108,6 +109,7 @@ func printHelp() {
 	sb.WriteString(renderSection("SOURCE", []flagEntry{
 		{"-u, --user", "<username>", "GitHub username — pre-loads their contribution graph as a baseline", ""},
 		{"-p, --path", "<dir>", "Git repository where commits are written (omit to be prompted for current directory)", ""},
+		{"--year", "<N>", "Target calendar year for the contribution graph (default: rolling 52-week window ending today)", ""},
 		{"--git-name", "<name>", "Git author name for commits", "from ~/.gitconfig"},
 		{"--git-email", "<email>", "Git author email for commits", "from ~/.gitconfig"},
 	}))
@@ -176,6 +178,7 @@ func printHelp() {
 		{"Skip December and weekends", "github-grid-editor --randomize --exclude-days weekend --exclude-months dec --generate"},
 		{"Pin specific dates to zero", "github-grid-editor --set-date 2025-12-25=0,2026-01-01=0 --generate"},
 		{"Print JSON skills manifest", "github-grid-editor --skills"},
+		{"View and edit a specific year", "github-grid-editor --year 2023 --user DKSadx"},
 	}
 	for _, ex := range examples {
 		sb.WriteString("  " + helpCommentStyle.Render("# "+ex.comment) + "\n")
@@ -244,6 +247,7 @@ func main() {
 	showDashboardFlag   := flag.Bool("show-final-dashboard", false, "Print the contribution grid that would be generated and exit")
 	pushFlag            := flag.Bool("push", false, "Push to GitHub after generating (adds remote origin if missing)")
 	skillsFlag          := flag.Bool("skills", false, "Print JSON skills manifest and exit")
+	yearFlag            := flag.Int("year", 0, "Target calendar year for the contribution graph (default: rolling 52-week window)")
 
 	flag.Parse()
 
@@ -271,6 +275,14 @@ func main() {
 	if *skillsFlag {
 		agent.PrintSkillsJSON()
 		return
+	}
+
+	if *yearFlag != 0 {
+		currentYear := time.Now().Year()
+		if *yearFlag < 2005 || *yearFlag > currentYear {
+			fmt.Fprintf(os.Stderr, "Error: --year must be between 2005 and %d\n", currentYear)
+			os.Exit(1)
+		}
 	}
 
 	// ── Resolve repo path ─────────────────────────────────────────────────────
@@ -326,7 +338,24 @@ func main() {
 			os.Exit(1)
 		}
 		if !yes {
-			os.Exit(0)
+			name, ok, err := prompt.Input("Git author name:")
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			if !ok || name == "" {
+				os.Exit(0)
+			}
+			email, ok, err := prompt.Input("Git author email:")
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			if !ok || email == "" {
+				os.Exit(0)
+			}
+			gitName = name
+			gitEmail = email
 		}
 		if err := commits.AckIdentity(rp, gitName, gitEmail); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not save identity confirmation: %v\n", err)
@@ -356,18 +385,18 @@ func main() {
 	var g *grid.Grid
 	if *username != "" {
 		fmt.Fprintf(os.Stderr, "Fetching contributions for %s...\n", *username)
-		counts, err := scraper.FetchContributions(*username)
+		counts, err := scraper.FetchContributions(*username, *yearFlag)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not fetch contributions: %v\n", err)
 			fmt.Fprintf(os.Stderr, "Falling back to blank grid.\n")
-			g = grid.NewBlankGrid()
+			g = grid.NewBlankGridForYear(*yearFlag)
 		} else {
 			levels := scraper.ComputeLevels(counts)
-			g = grid.NewGridFromCells(levels, counts)
+			g = grid.NewGridFromCellsForYear(levels, counts, *yearFlag)
 			fmt.Fprintf(os.Stderr, "Loaded %d contribution days.\n", len(counts))
 		}
 	} else {
-		g = grid.NewBlankGrid()
+		g = grid.NewBlankGridForYear(*yearFlag)
 	}
 
 	// ── Headless mode ─────────────────────────────────────────────────────────
@@ -397,7 +426,7 @@ func main() {
 	}
 
 	// ── Interactive TUI mode (default) ────────────────────────────────────────
-	m := tui.NewModel(g, rp, *username, gitName, gitEmail)
+	m := tui.NewModel(g, rp, *username, gitName, gitEmail, *yearFlag)
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	finalModel, err := p.Run()
 	if err != nil {

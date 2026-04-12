@@ -59,25 +59,47 @@ func startSunday(t time.Time) time.Time {
 
 // NewBlankGrid builds a grid covering ~52 weeks ending today, all cells empty.
 func NewBlankGrid() *Grid {
-	return buildGrid(nil, nil)
+	return buildGrid(nil, nil, 0)
 }
 
 // NewGridFromCells builds a grid with BaseLevel populated from scraped data.
 // levels is a map of "YYYY-MM-DD" date strings to level values (0-4).
 // counts is an optional map of "YYYY-MM-DD" date strings to raw commit counts.
 func NewGridFromCells(levels map[string]int, counts map[string]int) *Grid {
-	return buildGrid(levels, counts)
+	return buildGrid(levels, counts, 0)
 }
 
-func buildGrid(cells map[string]int, counts map[string]int) *Grid {
-	today := time.Now().UTC()
-	// The last column ends on the Saturday of the current week.
-	// The first column starts NumWeeks weeks before the current week's Sunday.
-	currentSunday := startSunday(today)
-	startDate := currentSunday.AddDate(0, 0, -(NumWeeks-1)*7)
+// NewBlankGridForYear builds an empty grid for the given calendar year.
+// Pass year=0 for the default rolling 52-week window ending today.
+func NewBlankGridForYear(year int) *Grid {
+	return buildGrid(nil, nil, year)
+}
 
-	// Determine actual number of cols: from startDate's Sunday to today's week.
-	numCols := NumWeeks
+// NewGridFromCellsForYear builds a grid with BaseLevel and FetchedCount populated
+// from scraped data for the given year. Pass year=0 for the default window.
+func NewGridFromCellsForYear(levels map[string]int, counts map[string]int, year int) *Grid {
+	return buildGrid(levels, counts, year)
+}
+
+func buildGrid(cells map[string]int, counts map[string]int, year int) *Grid {
+	var startDate time.Time
+	var numCols int
+
+	if year == 0 {
+		today := time.Now().UTC()
+		currentSunday := startSunday(today)
+		startDate = currentSunday.AddDate(0, 0, -(NumWeeks-1)*7)
+		numCols = NumWeeks
+	} else {
+		jan1 := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+		startDate = startSunday(jan1)
+		dec31 := time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC)
+		days := int(dec31.Sub(startDate).Hours()/24) + 1
+		numCols = (days + 6) / 7
+		if numCols > MaxCols {
+			numCols = MaxCols
+		}
+	}
 
 	g := &Grid{
 		NumCols:   numCols,

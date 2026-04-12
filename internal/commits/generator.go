@@ -14,7 +14,8 @@ import (
 
 // ProgressFunc is called after each date is processed.
 // current is the number of dates processed, total is the total number.
-type ProgressFunc func(current, total int)
+// Return false to cancel generation early.
+type ProgressFunc func(current, total int) bool
 
 // ReadGlobalGitConfig reads user.name and user.email from the global ~/.gitconfig.
 // Returns empty strings (no error) if the values are not configured.
@@ -26,6 +27,32 @@ func ReadGlobalGitConfig() (name, email string) {
 		email = strings.TrimSpace(string(out))
 	}
 	return
+}
+
+// IsIdentityACKed returns true if <repoPath>/.git/ggce-identity exists and
+// its contents exactly match name and email.
+func IsIdentityACKed(repoPath, name, email string) bool {
+	data, err := os.ReadFile(filepath.Join(repoPath, ".git", "ggce-identity"))
+	if err != nil {
+		return false
+	}
+	lines := strings.SplitN(strings.TrimRight(string(data), "\n"), "\n", 2)
+	return len(lines) == 2 && lines[0] == name && lines[1] == email
+}
+
+// AckIdentity writes name and email to <repoPath>/.git/ggce-identity so that
+// IsIdentityACKed returns true on subsequent runs with the same identity.
+// It creates the .git directory if it does not yet exist.
+func AckIdentity(repoPath, name, email string) error {
+	gitDir := filepath.Join(repoPath, ".git")
+	if err := os.MkdirAll(gitDir, 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(
+		filepath.Join(gitDir, "ggce-identity"),
+		[]byte(name+"\n"+email+"\n"),
+		0644,
+	)
 }
 
 // Generate creates dummy commits in repoPath for all user-painted cells in g.
@@ -71,7 +98,9 @@ func Generate(repoPath string, g *grid.Grid, name, email string, progressFn Prog
 		}
 
 		if progressFn != nil {
-			progressFn(i+1, total)
+			if !progressFn(i+1, total) {
+				return fmt.Errorf("generation cancelled")
+			}
 		}
 	}
 
@@ -85,14 +114,14 @@ func ensureRepo(repoPath, name, email string) error {
 		return fmt.Errorf("creating directory: %w", err)
 	}
 
-	// Initialize if not already a git repo.
-	gitDir := filepath.Join(repoPath, ".git")
-	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
-		cmd := exec.Command("git", "init")
-		cmd.Dir = repoPath
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git init: %s: %w", out, err)
-		}
+	// Always run git init — it is idempotent (re-inits safely) and handles
+	// the case where .git exists but is in an invalid state (e.g. a partial
+	// init or a worktree .git file), which would cause git config to fail
+	// with "not in a git directory" if we skipped init.
+	initCmd := exec.Command("git", "init")
+	initCmd.Dir = repoPath
+	if out, err := initCmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git init: %s: %w", out, err)
 	}
 
 	// Always (re-)write the local identity so it reflects the current settings.

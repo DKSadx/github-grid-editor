@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -13,6 +12,7 @@ import (
 	"github.com/sadx/github-grid-editor/internal/agent"
 	"github.com/sadx/github-grid-editor/internal/commits"
 	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/sadx/github-grid-editor/internal/prompt"
 	"github.com/sadx/github-grid-editor/internal/scraper"
 	"github.com/sadx/github-grid-editor/internal/tui"
 )
@@ -107,7 +107,7 @@ func printHelp() {
 
 	sb.WriteString(renderSection("SOURCE", []flagEntry{
 		{"-user", "<username>", "GitHub username — pre-loads their contribution graph as a baseline", ""},
-		{"-repo", "<path>", "Git repository where commits are written", "$TMPDIR/github-grid-commits"},
+		{"--path", "<dir>", "Git repository where commits are written (omit to be prompted for current directory)", ""},
 		{"--git-name", "<name>", "Git author name for commits", "from ~/.gitconfig"},
 		{"--git-email", "<email>", "Git author email for commits", "from ~/.gitconfig"},
 	}))
@@ -228,7 +228,7 @@ func main() {
 	flag.Usage = printHelp
 
 	username      := flag.String("user", "", "GitHub username to fetch and overlay contribution graph")
-	repoPath      := flag.String("repo", "", "Path for the commit repo (default: $TMPDIR/github-grid-commits)")
+	repoPath      := flag.String("path", "", "Path for the commit repo (omit to be prompted for current directory)")
 	gitNameFlag   := flag.String("git-name", "", "Git author name for commits (default: from ~/.gitconfig)")
 	gitEmailFlag  := flag.String("git-email", "", "Git author email for commits (default: from ~/.gitconfig)")
 	randomizeFlag := flag.Bool("randomize", false, "Assign random commit counts to all non-excluded days")
@@ -266,8 +266,34 @@ func main() {
 		fmt.Fprintf(os.Stderr, "  github-grid-editor --git-name \"Your Name\" --git-email \"you@example.com\"\n")
 		os.Exit(1)
 	}
-	if *gitNameFlag == "" && *gitEmailFlag == "" {
-		// Both values came from global gitconfig — ask the user to confirm.
+	if *skillsFlag {
+		agent.PrintSkillsJSON()
+		return
+	}
+
+	// ── Resolve repo path ─────────────────────────────────────────────────────
+	rp := *repoPath
+	if rp == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: could not determine current directory: %v\n", err)
+			os.Exit(1)
+		}
+		yes, err := prompt.YesNo("Use current directory as commit repo?", cwd)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		if !yes {
+			fmt.Println("Use --path <dir> to specify the repo location.")
+			os.Exit(0)
+		}
+		rp = cwd
+	}
+
+	// ── Confirm git identity (once per repo) ──────────────────────────────────
+	if *gitNameFlag == "" && *gitEmailFlag == "" && !commits.IsIdentityACKed(rp, gitName, gitEmail) {
+		// Identity came from global gitconfig and has not been confirmed for this repo.
 		fmt.Fprintf(os.Stderr, "Using git identity from ~/.gitconfig:\n")
 		fmt.Fprintf(os.Stderr, "  Name:  %s\n", gitName)
 		fmt.Fprintf(os.Stderr, "  Email: %s\n\n", gitEmail)
@@ -279,17 +305,9 @@ func main() {
 		if answer != "y" && answer != "yes" {
 			os.Exit(0)
 		}
-	}
-
-	if *skillsFlag {
-		agent.PrintSkillsJSON()
-		return
-	}
-
-	// ── Resolve repo path ─────────────────────────────────────────────────────
-	rp := *repoPath
-	if rp == "" {
-		rp = filepath.Join(os.TempDir(), "github-grid-commits")
+		if err := commits.AckIdentity(rp, gitName, gitEmail); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: could not save identity confirmation: %v\n", err)
+		}
 	}
 
 	// ── Build the grid ────────────────────────────────────────────────────────

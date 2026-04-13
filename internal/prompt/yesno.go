@@ -8,7 +8,7 @@ import (
 var (
 	cursorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#56f070")).Bold(true)
 	itemStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#cdd9e5"))
-	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#5a6a80"))
+	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#e8c84a"))
 )
 
 type yesNoModel struct {

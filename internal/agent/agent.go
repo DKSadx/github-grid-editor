@@ -22,6 +22,7 @@ type Flags struct {
 	ExcludeDays        string // comma-separated: "sat,sun" or "weekend"
 	ExcludeMonths      string // comma-separated: "dec,jan"
 	SetDates           string // comma-separated "YYYY-MM-DD=N" specs
+	SetCells           string // comma-separated "idx:count" pairs, idx = col*7+row
 	Generate           bool
 	DryRun             bool
 	ShowFinalDashboard bool
@@ -68,6 +69,13 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 		}
 	}
 
+	// 4. Per-cell overrides by flat index.
+	if flags.SetCells != "" {
+		if err := applySetCells(g, flags.SetCells); err != nil {
+			return fmt.Errorf("--set-cells: %w", err)
+		}
+	}
+
 	if flags.ShowFinalDashboard {
 		fmt.Print(tui.RenderGrid(g))
 		fmt.Println()
@@ -90,8 +98,9 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 	}
 
 	fmt.Printf("Generating commits for %d days in: %s\n", len(painted), repoPath)
-	err := commits.Generate(repoPath, g, flags.GitName, flags.GitEmail, func(cur, total int) {
+	err := commits.Generate(repoPath, g, flags.GitName, flags.GitEmail, func(cur, total int) bool {
 		fmt.Printf("\r  %d/%d days...", cur, total)
+		return true
 	})
 	if err != nil {
 		return err
@@ -212,6 +221,37 @@ func applySetDate(g *grid.Grid, spec string) error {
 		}
 	}
 	return fmt.Errorf("date %s is outside the grid's date range", key)
+}
+
+// applySetCells parses "idx:count,..." and sets CommitCount for each flat cell index.
+// idx = col*7 + row (col 0 = oldest week, row 0 = Sunday).
+// Out-of-range indices are silently skipped.
+func applySetCells(g *grid.Grid, spec string) error {
+	for _, pair := range strings.Split(spec, ",") {
+		pair = strings.TrimSpace(pair)
+		if pair == "" {
+			continue
+		}
+		parts := strings.SplitN(pair, ":", 2)
+		if len(parts) != 2 {
+			return fmt.Errorf("invalid cell spec %q — expected idx:count format", pair)
+		}
+		idx, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+		if err != nil || idx < 0 {
+			return fmt.Errorf("invalid cell index %q — must be a non-negative integer", strings.TrimSpace(parts[0]))
+		}
+		count, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if err != nil || count < 0 {
+			return fmt.Errorf("invalid count %q — must be a non-negative integer", strings.TrimSpace(parts[1]))
+		}
+		row := idx % grid.Rows
+		col := idx / grid.Rows
+		if col >= g.NumCols {
+			continue // silently skip out-of-range
+		}
+		g.Cells[row][col].CommitCount = count
+	}
+	return nil
 }
 
 // printDryRun prints a summary of what would be generated.

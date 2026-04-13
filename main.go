@@ -116,7 +116,7 @@ func printHelp() {
 	sb.WriteString("\n")
 
 	sb.WriteString(helpSectionStyle.Render("OPERATIONS") + "\n")
-	sb.WriteString(helpDimStyle.Render("  Applied in order: exclusions → randomize → set-date") + "\n")
+	sb.WriteString(helpDimStyle.Render("  Applied in order: exclusions → randomize → set-date → set-cells") + "\n")
 	sb.WriteString("\n")
 	opEntries := []flagEntry{
 		{"--exclude-days", "<days>", "Skip days: sun mon tue wed thu fri sat  (or: weekend, weekday)", ""},
@@ -125,6 +125,7 @@ func printHelp() {
 		{"--min", "<n>", "Minimum commits per day  (used with --randomize)", "1"},
 		{"--max", "<n>", "Maximum commits per day  (used with --randomize)", "50"},
 		{"--set-date", "<spec>", "Exact counts: YYYY-MM-DD=N[,YYYY-MM-DD=N,…]", ""},
+		{"--set-cells", "<spec>", "Exact counts by cell index: idx:count[,idx:count,…]  (idx = col*7+row)", ""},
 	}
 	maxFlagW := 0
 	for _, f := range opEntries {
@@ -242,6 +243,7 @@ func main() {
 	excludeDays   := flag.String("exclude-days", "", "Days to skip: sun,mon,tue,wed,thu,fri,sat or weekend/weekday")
 	excludeMonths := flag.String("exclude-months", "", "Months to skip: jan,feb,…,dec")
 	setDate       := flag.String("set-date", "", "Set exact counts: YYYY-MM-DD=N[,YYYY-MM-DD=N,…]")
+	setCells      := flag.String("set-cells", "", "Set commit counts by flat cell index: idx:count[,idx:count,…]  (idx = col*7+row)")
 	generateFlag        := flag.Bool("generate", false, "Generate commits after applying operations")
 	dryRunFlag          := flag.Bool("dry-run", false, "Preview operations without writing commits")
 	showDashboardFlag   := flag.Bool("show-final-dashboard", false, "Print the contribution grid that would be generated and exit")
@@ -362,8 +364,13 @@ func main() {
 		}
 	}
 
+	// ── Detect headless mode early (needed to gate interactive prompts) ──────
+	isHeadless := *generateFlag || *dryRunFlag || *randomizeFlag ||
+		*excludeDays != "" || *excludeMonths != "" || *setDate != "" ||
+		*setCells != "" || *showDashboardFlag || *pushFlag
+
 	// ── Optionally load remote GitHub grid ───────────────────────────────────
-	if *username == "" {
+	if *username == "" && !isHeadless {
 		load, err := prompt.YesNo("Load GitHub contribution graph as baseline?", "skip to start with a blank grid")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -400,9 +407,6 @@ func main() {
 	}
 
 	// ── Headless mode ─────────────────────────────────────────────────────────
-	isHeadless := *generateFlag || *dryRunFlag || *randomizeFlag ||
-		*excludeDays != "" || *excludeMonths != "" || *setDate != "" || *showDashboardFlag || *pushFlag
-
 	if isHeadless {
 		flags := agent.Flags{
 			GitName:            gitName,
@@ -413,6 +417,7 @@ func main() {
 			ExcludeDays:        *excludeDays,
 			ExcludeMonths:      *excludeMonths,
 			SetDates:           *setDate,
+			SetCells:           *setCells,
 			Generate:           *generateFlag,
 			DryRun:             *dryRunFlag,
 			ShowFinalDashboard: *showDashboardFlag,

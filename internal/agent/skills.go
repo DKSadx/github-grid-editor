@@ -94,14 +94,15 @@ func buildManifest(skillPath string) skillsManifest {
 		Version:     "1.0.0",
 		Usage:       "github-grid-editor [flags]",
 		Flags: []flagDef{
-			{Flag: "-user", Type: "string", Description: "GitHub username — pre-loads their existing contribution graph as a baseline before applying any operations."},
-			{Flag: "--path", Type: "string", Description: "Path to the git repository where commits are written. If omitted, the tool prompts whether to use the current directory."},
+			{Flag: "-u, --user", Type: "string", Description: "GitHub username — pre-loads their existing contribution graph as a baseline before applying any operations."},
+			{Flag: "-p, --path", Type: "string", Description: "Path to the git repository where commits are written. If omitted, the tool prompts whether to use the current directory."},
 			{Flag: "--exclude-days", Type: "string", Description: "Comma-separated days to skip. Values: sun mon tue wed thu fri sat (or full names). Shortcuts: weekend (sat+sun), weekday (mon–fri)."},
 			{Flag: "--exclude-months", Type: "string", Description: "Comma-separated months to skip. Values: jan feb mar apr may jun jul aug sep oct nov dec."},
 			{Flag: "--randomize", Type: "bool", Description: "Assign a random commit count (between --min and --max) to every non-excluded, non-future day in the grid."},
 			{Flag: "--min", Type: "int", Default: "1", Description: "Minimum commits per day when --randomize is active."},
 			{Flag: "--max", Type: "int", Default: "50", Description: "Maximum commits per day when --randomize is active."},
 			{Flag: "--set-date", Type: "string", Description: "Set an exact commit count for one or more specific dates. Comma-separated list of YYYY-MM-DD=N pairs."},
+			{Flag: "--set-cells", Type: "string", Description: "Set commit counts by flat cell index. Comma-separated idx:count pairs where idx = col*7+row (col 0 = oldest week, row 0 = Sunday). Out-of-range indices are silently skipped."},
 			{Flag: "--generate", Type: "bool", Description: "Write the commits to the repository. Required to produce output in headless mode."},
 			{Flag: "--dry-run", Type: "bool", Description: "Print a summary of what would be generated without writing any commits."},
 			{Flag: "--show-final-dashboard", Type: "bool", Description: "Render and print the contribution grid (as it would appear in the TUI) after applying all operations, then continue with --dry-run or --generate if also specified."},
@@ -110,7 +111,7 @@ func buildManifest(skillPath string) skillsManifest {
 		Examples: []example{
 			{Description: "Random commits for the past year, excluding weekends", Command: "github-grid-editor --randomize --exclude-days weekend --generate"},
 			{Description: "Random commits, 5–20 per day, no weekends, no December", Command: "github-grid-editor --randomize --min 5 --max 20 --exclude-days weekend --exclude-months dec --generate"},
-			{Description: "Load existing GitHub user data, then randomize on top", Command: "github-grid-editor -user octocat --randomize --min 1 --max 10 --generate"},
+			{Description: "Load existing GitHub user data, then randomize on top", Command: "github-grid-editor --user DKSadx --randomize --min 1 --max 10 --generate"},
 			{Description: "Preview (dry-run) before generating", Command: "github-grid-editor --randomize --exclude-days sat,sun --dry-run"},
 			{Description: "Show the final contribution grid before committing to generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard"},
 			{Description: "Show dashboard and then generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard --generate"},
@@ -187,28 +188,93 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 
 ## Workflow
 
-**Always dry-run → show summary → confirm → generate.**
+**Always show-final-dashboard or dry-run → confirm → generate.**
 
 1. Translate the user's request into flags
-2. Run with ` + "`--dry-run`" + ` and show the output
+2. Run with ` + "`--show-final-dashboard`" + ` (or ` + "`--dry-run`" + `) and show the output
 3. Ask the user to confirm
-4. Re-run with ` + "`--generate`" + ` instead of ` + "`--dry-run`" + `
-5. Show the push instructions printed by the tool
+4. Re-run with ` + "`--generate`" + `
+5. Share the push instructions printed by the tool
 
 ## Flag reference
 
 | Flag | Description |
 |---|---|
-| ` + "`-user <username>`" + ` | Pre-load a GitHub user's existing contribution graph |
-| ` + "`--path <dir>`" + ` | Output git repo (omit to be prompted for current directory) |
+| ` + "`-u`" + `, ` + "`--user <username>`" + ` | Pre-load a GitHub user's existing contribution graph |
+| ` + "`-p`" + `, ` + "`--path <dir>`" + ` | Output git repo (omit to be prompted for current directory) |
 | ` + "`--randomize`" + ` | Random commits on all non-excluded days |
 | ` + "`--min N`" + ` / ` + "`--max N`" + ` | Commit range for ` + "`--randomize`" + ` (default: 1–50) |
 | ` + "`--exclude-days <days>`" + ` | Skip: ` + "`sun mon tue wed thu fri sat`" + `, or ` + "`weekend`" + ` / ` + "`weekday`" + ` |
 | ` + "`--exclude-months <months>`" + ` | Skip: ` + "`jan feb mar apr may jun jul aug sep oct nov dec`" + ` |
 | ` + "`--set-date YYYY-MM-DD=N`" + ` | Exact count for specific dates (comma-separated) |
+| ` + "`--set-cells idx:count`" + ` | Exact count by flat cell index — see coordinate system below |
 | ` + "`--generate`" + ` | Write commits to the repo |
 | ` + "`--dry-run`" + ` | Preview without writing |
 | ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations |
+
+## Coordinate system
+
+The grid is **7 rows × 52 columns**:
+- Row 0 = Sunday, Row 6 = Saturday
+- Col 0 = oldest week (leftmost on GitHub), Col 51 = most recent week
+
+Flat cell index formula:
+
+` + "```" + `
+idx = col * 7 + row
+row = idx % 7
+col = idx / 7
+` + "```" + `
+
+Examples:
+- Top-left cell (Sunday of oldest week): ` + "`idx = 0`" + `
+- Saturday of oldest week: ` + "`idx = 6`" + `
+- Sunday of week 10: ` + "`idx = 70`" + `
+- Center of grid (row 3, col 26): ` + "`idx = 26*7+3 = 185`" + `
+
+## Translating natural language positions to startCol
+
+When the user describes where to place a pattern, convert to a start column:
+
+| User says | startCol |
+|-----------|----------|
+| "centered" | ` + "`(52 - patternWidth) / 2`" + ` |
+| "left side" / "beginning of year" | ` + "`2`" + ` |
+| "right side" / "end of year" | ` + "`52 - patternWidth - 2`" + ` |
+| "week N" | ` + "`N`" + ` (0-indexed) |
+| "move left N weeks" | current startCol - N |
+| "move right N weeks" | current startCol + N |
+
+Always clamp: ` + "`0 <= startCol <= 52 - patternWidth`" + `
+
+## Pattern workflow (natural language → generate)
+
+When the user asks to paint a pattern on their graph:
+
+1. **Fetch and preview existing graph:**
+` + "```" + `bash
+` + exe + ` --user <username> --show-final-dashboard
+` + "```" + `
+
+2. **Compute startCol** from the user's natural language position ("centered", "week 10", "left side").
+
+3. **Build the ` + "`--set-cells`" + ` string**: draw the pattern as a 7-row bitmap in your head, enumerate each "on" pixel as (row, colOffset), then compute ` + "`idx = (startCol + colOffset)*7 + row`" + ` for each. Use commit count **30** for all pixels — guarantees level 4 intensity when overlaid on existing data.
+
+4. **Preview with pattern applied:**
+` + "```" + `bash
+` + exe + ` --user <username> --set-cells <coords> --show-final-dashboard
+` + "```" + `
+
+5. **Show preview to user.** Ask: "Does this look right? Say 'move it left/right N weeks' to reposition, or confirm to generate."
+
+6. **If user repositions:** recompute startCol, rebuild ` + "`--set-cells`" + `, re-run step 4.
+
+7. **Generate on confirmation:**
+` + "```" + `bash
+` + exe + ` --user <username> --set-cells <coords> --path <repo-path> --generate
+` + "```" + `
+
+8. **Share push instructions** printed by the tool.
 
 ## Examples
 
@@ -220,16 +286,16 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 ` + exe + ` --randomize --min 5 --max 15 --exclude-days weekend --exclude-months dec --generate
 
 # Based on an existing GitHub user's graph
-` + exe + ` -user octocat --randomize --generate
+` + exe + ` --user DKSadx --randomize --generate
 
 # Pin specific dates to zero
 ` + exe + ` --set-date 2025-12-25=0,2026-01-01=0 --generate
 
+# Space Invader centered at startCol=22 (idx = (22+colOffset)*7 + row for each "on" pixel)
+` + exe + ` --user DKSadx --set-cells "161:30,189:30,169:30,176:30,183:30,163:30,170:30,177:30,184:30,191:30,157:30,164:30,178:30,192:30,199:30,158:30,165:30,172:30,179:30,186:30,193:30,200:30,173:30,187:30,167:30,195:30" --show-final-dashboard
+
 # Custom output repo
 ` + exe + ` --randomize --exclude-days weekend --path ~/my-contrib-repo --generate
-
-# Preview the grid visually before deciding to generate
-` + exe + ` --randomize --exclude-days weekend --show-final-dashboard
 ` + "```" + `
 
 ## After generating

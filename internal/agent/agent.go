@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 	"github.com/sadx/github-grid-editor/internal/commits"
 	"github.com/sadx/github-grid-editor/internal/grid"
 	"github.com/sadx/github-grid-editor/internal/tui"
@@ -77,6 +79,7 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 	}
 
 	if flags.ShowFinalDashboard {
+		lipgloss.DefaultRenderer().SetColorProfile(termenv.TrueColor)
 		fmt.Print(tui.RenderGrid(g))
 		fmt.Println()
 	}

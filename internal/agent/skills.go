@@ -96,6 +96,9 @@ func buildManifest(skillPath string) skillsManifest {
 		Flags: []flagDef{
 			{Flag: "-u, --user", Type: "string", Description: "GitHub username — pre-loads their existing contribution graph as a baseline before applying any operations."},
 			{Flag: "-p, --path", Type: "string", Description: "Path to the git repository where commits are written. If omitted, the tool prompts whether to use the current directory."},
+			{Flag: "--year", Type: "int", Description: "Target calendar year (2005–present). Omit for the default rolling 52-week window ending today."},
+			{Flag: "--git-name", Type: "string", Description: "Git author name for commits. Defaults to the value in ~/.gitconfig."},
+			{Flag: "--git-email", Type: "string", Description: "Git author email for commits. Defaults to the value in ~/.gitconfig."},
 			{Flag: "--exclude-days", Type: "string", Description: "Comma-separated days to skip. Values: sun mon tue wed thu fri sat (or full names). Shortcuts: weekend (sat+sun), weekday (mon–fri)."},
 			{Flag: "--exclude-months", Type: "string", Description: "Comma-separated months to skip. Values: jan feb mar apr may jun jul aug sep oct nov dec."},
 			{Flag: "--randomize", Type: "bool", Description: "Assign a random commit count (between --min and --max) to every non-excluded, non-future day in the grid."},
@@ -106,6 +109,7 @@ func buildManifest(skillPath string) skillsManifest {
 			{Flag: "--generate", Type: "bool", Description: "Write the commits to the repository. Required to produce output in headless mode."},
 			{Flag: "--dry-run", Type: "bool", Description: "Print a summary of what would be generated without writing any commits."},
 			{Flag: "--show-final-dashboard", Type: "bool", Description: "Render and print the contribution grid (as it would appear in the TUI) after applying all operations, then continue with --dry-run or --generate if also specified."},
+			{Flag: "--push", Type: "bool", Description: "Push to GitHub after generating. Prompts for the remote URL if no origin is configured."},
 			{Flag: "--skills", Type: "bool", Description: "Print this JSON manifest and exit."},
 		},
 		Examples: []example{
@@ -168,7 +172,7 @@ func isTerminal() bool {
 func buildSkillContent(exe string) string {
 	return `---
 name: github-grid-editor
-description: Generates backdated git commits to paint patterns on a GitHub contribution graph. Use when the user wants to create, fill, or customize their GitHub activity graph, generate contribution history, or mentions "green squares", "GitHub grid", "contribution graph", or "commit history".
+description: Generates backdated git commits to paint patterns on a GitHub contribution graph. Use ONLY when the user explicitly wants to paint, draw, fill, or generate a GitHub contribution/activity graph or grid — e.g. "paint my GitHub grid", "fill my contribution graph", "generate green squares". Do NOT trigger on general mentions of repos, commits, git, or contribution history.
 allowed-tools: Bash(` + exe + `:*)
 ---
 
@@ -202,6 +206,9 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 |---|---|
 | ` + "`-u`" + `, ` + "`--user <username>`" + ` | Pre-load a GitHub user's existing contribution graph |
 | ` + "`-p`" + `, ` + "`--path <dir>`" + ` | Output git repo (omit to be prompted for current directory) |
+| ` + "`--year <N>`" + ` | Target calendar year (2005–present); omit for rolling 52-week window |
+| ` + "`--git-name <name>`" + ` | Git author name for commits (default: from ~/.gitconfig) |
+| ` + "`--git-email <email>`" + ` | Git author email for commits (default: from ~/.gitconfig) |
 | ` + "`--randomize`" + ` | Random commits on all non-excluded days |
 | ` + "`--min N`" + ` / ` + "`--max N`" + ` | Commit range for ` + "`--randomize`" + ` (default: 1–50) |
 | ` + "`--exclude-days <days>`" + ` | Skip: ` + "`sun mon tue wed thu fri sat`" + `, or ` + "`weekend`" + ` / ` + "`weekday`" + ` |
@@ -211,6 +218,7 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 | ` + "`--generate`" + ` | Write commits to the repo |
 | ` + "`--dry-run`" + ` | Preview without writing |
 | ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations |
+| ` + "`--push`" + ` | Push to GitHub after generating (prompts for remote URL if not set) |
 
 ## Coordinate system
 

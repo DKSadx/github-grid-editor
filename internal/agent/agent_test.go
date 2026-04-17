@@ -1,10 +1,52 @@
 package agent
 
 import (
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/sadx/github-grid-editor/internal/grid"
 )
+
+func makeInitializedRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s: %v", args, out, err)
+		}
+	}
+	run("init")
+	run("config", "user.name", "Test")
+	run("config", "user.email", "test@test.com")
+	return dir
+}
+
+// TestRun_NoPrompt_Push_NoRemote_Errors verifies that when NoPrompt is set and
+// --push is requested but no remote origin is configured, Run returns an error
+// describing the missing remote rather than hanging on stdin.
+func TestRun_NoPrompt_Push_NoRemote_Errors(t *testing.T) {
+	dir := makeInitializedRepo(t)
+	g := grid.NewBlankGrid()
+	g.CellAt(0, 0).CommitCount = 1
+
+	err := Run(g, dir, Flags{
+		GitName:  "Test",
+		GitEmail: "test@test.com",
+		Generate: true,
+		Push:     true,
+		NoPrompt: true,
+	})
+	if err == nil {
+		t.Fatal("Run with NoPrompt=true, Push=true, no remote: got nil error, want error")
+	}
+	if !strings.Contains(err.Error(), "no remote origin") {
+		t.Errorf("error = %q; want it to mention 'no remote origin'", err.Error())
+	}
+}
 
 // ── applyExcludeDays ──────────────────────────────────────────────────────
 

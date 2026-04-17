@@ -29,6 +29,7 @@ type Flags struct {
 	DryRun             bool
 	ShowFinalDashboard bool
 	Push               bool
+	NoPrompt           bool
 }
 
 // Run applies the flag-driven operations to g and optionally generates commits.
@@ -110,7 +111,7 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 	}
 	fmt.Printf("\nDone!\n")
 	if flags.Push {
-		if err := commits.Push(repoPath); err != nil {
+		if err := commits.Push(repoPath, flags.NoPrompt); err != nil {
 			return fmt.Errorf("push: %w", err)
 		}
 	} else {

@@ -110,6 +110,7 @@ func buildManifest(skillPath string) skillsManifest {
 			{Flag: "--dry-run", Type: "bool", Description: "Print a summary of what would be generated without writing any commits."},
 			{Flag: "--show-final-dashboard", Type: "bool", Description: "Render and print the contribution grid (as it would appear in the TUI) after applying all operations, then continue with --dry-run or --generate if also specified."},
 			{Flag: "--push", Type: "bool", Description: "Push to GitHub after generating. Prompts for the remote URL if no origin is configured."},
+			{Flag: "--no-prompt", Type: "bool", Description: "Suppress all interactive prompts. Intended for use with AI agents and CI automation — applies sensible defaults (e.g. current directory as repo, ~/.gitconfig identity) or fails with a clear error rather than blocking on input."},
 			{Flag: "--skills", Type: "bool", Description: "Print this JSON manifest and exit."},
 		},
 		Examples: []example{
@@ -219,6 +220,7 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 | ` + "`--dry-run`" + ` | Preview without writing |
 | ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations |
 | ` + "`--push`" + ` | Push to GitHub after generating (prompts for remote URL if not set) |
+| ` + "`--no-prompt`" + ` | Suppress all interactive prompts (for AI agents / CI); uses defaults or errors |
 
 ## Coordinate system
 
@@ -279,7 +281,7 @@ When the user asks to paint a pattern on their graph:
 
 7. **Generate on confirmation:**
 ` + "```" + `bash
-` + exe + ` --user <username> --set-cells <coords> --path <repo-path> --generate
+` + exe + ` --user <username> --set-cells <coords> --path <repo-path> --no-prompt --generate
 ` + "```" + `
 
 8. **Share push instructions** printed by the tool.

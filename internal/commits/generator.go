@@ -235,10 +235,14 @@ func DoPush(repoPath string) error {
 	return nil
 }
 
-// Push pushes the repo to the remote origin. If no remote origin is configured,
-// it prompts the user for the GitHub repo URL on stdin, adds it, then pushes.
-func Push(repoPath string) error {
+// Push pushes the repo to the remote origin. If no remote origin is configured
+// and noPrompt is false, it prompts the user for the GitHub repo URL on stdin.
+// When noPrompt is true it returns an error instead of blocking on input.
+func Push(repoPath string, noPrompt bool) error {
 	if _, err := GetRemoteURL(repoPath); err != nil {
+		if noPrompt {
+			return fmt.Errorf("no remote origin configured; add one with: git remote add origin <url>")
+		}
 		fmt.Print("No remote origin found. Enter the GitHub repo URL: ")
 		reader := bufio.NewReader(os.Stdin)
 		rawURL, err := reader.ReadString('\n')

@@ -167,6 +167,7 @@ func printHelp() {
 	sb.WriteString(renderSection("META", []flagEntry{
 		{"--help", "", "Show this help page", ""},
 		{"--skills", "", "Print JSON skills manifest and exit", ""},
+		{"--no-prompt", "", "Suppress all interactive prompts (for AI agents / CI)", ""},
 	}))
 	sb.WriteString("\n")
 
@@ -250,6 +251,7 @@ func main() {
 	pushFlag            := flag.Bool("push", false, "Push to GitHub after generating (adds remote origin if missing)")
 	skillsFlag          := flag.Bool("skills", false, "Print JSON skills manifest and exit")
 	yearFlag            := flag.Int("year", 0, "Target calendar year for the contribution graph (default: rolling 52-week window)")
+	noPromptFlag        := flag.Bool("no-prompt", false, "Suppress all interactive prompts; intended for AI agents and CI — uses sensible defaults or fails with a clear error")
 
 	flag.Parse()
 
@@ -295,31 +297,35 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error: could not determine current directory: %v\n", err)
 			os.Exit(1)
 		}
-		yes, err := prompt.YesNo("Use current directory as commit repo?", cwd)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
-		}
-		if !yes {
-			provide, err := prompt.YesNo("Provide a custom repo path?", "you can also pass -p, --path <dir> next time")
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
-			}
-			if !provide {
-				os.Exit(0)
-			}
-			path, ok, err := prompt.Input("Repo path:")
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
-			}
-			if !ok || path == "" {
-				os.Exit(0)
-			}
-			rp = path
-		} else {
+		if *noPromptFlag {
 			rp = cwd
+		} else {
+			yes, err := prompt.YesNo("Use current directory as commit repo?", cwd)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			if !yes {
+				provide, err := prompt.YesNo("Provide a custom repo path?", "you can also pass -p, --path <dir> next time")
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+					os.Exit(1)
+				}
+				if !provide {
+					os.Exit(0)
+				}
+				path, ok, err := prompt.Input("Repo path:")
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+					os.Exit(1)
+				}
+				if !ok || path == "" {
+					os.Exit(0)
+				}
+				rp = path
+			} else {
+				rp = cwd
+			}
 		}
 	}
 
@@ -334,33 +340,40 @@ func main() {
 	// ── Confirm git identity (once per repo) ──────────────────────────────────
 	if *gitNameFlag == "" && *gitEmailFlag == "" && !commits.IsIdentityACKed(rp, gitName, gitEmail) {
 		// Identity came from global gitconfig and has not been confirmed for this repo.
-		yes, err := prompt.YesNo("Use git identity from ~/.gitconfig?", gitName+" <"+gitEmail+">")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
-		}
-		if !yes {
-			name, ok, err := prompt.Input("Git author name:")
+		if *noPromptFlag {
+			// Silently accept global gitconfig identity.
+			if err := commits.AckIdentity(rp, gitName, gitEmail); err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: could not save identity confirmation: %v\n", err)
+			}
+		} else {
+			yes, err := prompt.YesNo("Use git identity from ~/.gitconfig?", gitName+" <"+gitEmail+">")
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 				os.Exit(1)
 			}
-			if !ok || name == "" {
-				os.Exit(0)
+			if !yes {
+				name, ok, err := prompt.Input("Git author name:")
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+					os.Exit(1)
+				}
+				if !ok || name == "" {
+					os.Exit(0)
+				}
+				email, ok, err := prompt.Input("Git author email:")
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+					os.Exit(1)
+				}
+				if !ok || email == "" {
+					os.Exit(0)
+				}
+				gitName = name
+				gitEmail = email
 			}
-			email, ok, err := prompt.Input("Git author email:")
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
+			if err := commits.AckIdentity(rp, gitName, gitEmail); err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: could not save identity confirmation: %v\n", err)
 			}
-			if !ok || email == "" {
-				os.Exit(0)
-			}
-			gitName = name
-			gitEmail = email
-		}
-		if err := commits.AckIdentity(rp, gitName, gitEmail); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: could not save identity confirmation: %v\n", err)
 		}
 	}
 
@@ -370,7 +383,7 @@ func main() {
 		*setCells != "" || *showDashboardFlag || *pushFlag
 
 	// ── Optionally load remote GitHub grid ───────────────────────────────────
-	if *username == "" && !isHeadless {
+	if *username == "" && !isHeadless && !*noPromptFlag {
 		load, err := prompt.YesNo("Load GitHub contribution graph as baseline?", "skip to start with a blank grid")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -422,6 +435,7 @@ func main() {
 			DryRun:             *dryRunFlag,
 			ShowFinalDashboard: *showDashboardFlag,
 			Push:               *pushFlag,
+			NoPrompt:           *noPromptFlag,
 		}
 		if err := agent.Run(g, rp, flags); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)

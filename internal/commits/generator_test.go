@@ -118,3 +118,29 @@ func TestGenerate_NoPaintedCells(t *testing.T) {
 		t.Fatal("Generate succeeded with no painted cells, want error")
 	}
 }
+
+func TestPush_NoPrompt_NoRemote_ReturnsError(t *testing.T) {
+	dir := makeInitializedRepo(t)
+	// No remote configured — with noPrompt=true Push must error immediately
+	// rather than blocking on stdin.
+	err := commits.Push(dir, true)
+	if err == nil {
+		t.Fatal("Push(noPrompt=true) with no remote: got nil error, want error")
+	}
+}
+
+func TestPush_WithRemote_NoPromptIgnored(t *testing.T) {
+	dir := makeInitializedRepo(t)
+	runGit(t, dir, "remote", "add", "origin", "https://github.com/example/repo.git")
+	// Remote is configured so noPrompt has no effect on the URL-prompt path.
+	// The push itself will fail (no network / no real repo), but the error
+	// must NOT be the "no remote origin" sentinel — it should be a git push error.
+	err := commits.Push(dir, true)
+	if err == nil {
+		// Unlikely (no real remote), but acceptable if somehow push succeeds.
+		return
+	}
+	if err.Error() == "no remote origin configured; add one with: git remote add origin <url>" {
+		t.Error("Push(noPrompt=true) with remote configured returned the no-remote error; expected a network/push error instead")
+	}
+}

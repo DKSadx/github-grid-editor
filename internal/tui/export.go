@@ -12,6 +12,9 @@ import (
 // positive delta (CommitCount - FetchedCount) are included in --set-cells.
 // Untouched cells (CommitCount == 0) are omitted — their FetchedCount baseline
 // is restored by --user re-fetching when the command is run.
+// This assumption only holds when --user is included in the exported command
+// (i.e. when the session was started with a username). On a blank canvas with
+// no username, untouched cells are simply absent from the generated repo.
 // Returns "" if there are no edits with a positive delta.
 func buildExportCommand(m Model) string {
 	var specs []string

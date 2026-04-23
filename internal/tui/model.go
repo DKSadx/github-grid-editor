@@ -266,11 +266,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// When export popup is open, any key closes it.
 		if m.exportPopupOpen {
-			switch msg.String() {
-			case "esc", "enter":
-				m.exportPopupOpen = false
-				m.exportCmd = ""
-			}
+			m.exportPopupOpen = false
+			m.exportCmd = ""
 			return m, nil
 		}
 

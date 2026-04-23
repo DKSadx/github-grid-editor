@@ -164,6 +164,7 @@ func printHelp() {
 	sb.WriteString("\n")
 
 	sb.WriteString(renderSection("META", []flagEntry{
+		{"--headless", "", "Run without opening the TUI", ""},
 		{"--help", "", "Show this help page", ""},
 		{"--skills", "", "Print JSON skills manifest and exit", ""},
 		{"--no-prompt", "", "Suppress all interactive prompts (for AI agents / CI)", ""},
@@ -252,6 +253,7 @@ func main() {
 	skillsFlag          := flag.Bool("skills", false, "Print JSON skills manifest and exit")
 	yearFlag            := flag.Int("year", 0, "Target calendar year for the contribution graph (default: rolling 52-week window)")
 	noPromptFlag        := flag.Bool("no-prompt", false, "Suppress all interactive prompts; intended for AI agents and CI — uses sensible defaults or fails with a clear error")
+	headlessFlag        := flag.Bool("headless", false, "Run without opening the TUI")
 
 	flag.Parse()
 
@@ -378,7 +380,7 @@ func main() {
 	}
 
 	// ── Detect headless mode early (needed to gate interactive prompts) ──────
-	isHeadless := *generateFlag || *randomizeFlag ||
+	isHeadless := *headlessFlag || *generateFlag || *randomizeFlag ||
 		*excludeDays != "" || *excludeMonths != "" || *setDate != "" ||
 		*setCells != "" || *showDashboardFlag || *pushFlag
 
@@ -421,6 +423,7 @@ func main() {
 
 	// ── Headless mode ─────────────────────────────────────────────────────────
 	if isHeadless {
+		fmt.Println("Running in headless mode.")
 		flags := agent.Flags{
 			GitName:            gitName,
 			GitEmail:           gitEmail,

@@ -380,9 +380,10 @@ func main() {
 	}
 
 	// ── Detect headless mode early (needed to gate interactive prompts) ──────
-	isHeadless := *headlessFlag || *generateFlag || *randomizeFlag ||
-		*excludeDays != "" || *excludeMonths != "" || *setDate != "" ||
-		*setCells != "" || *showDashboardFlag || *pushFlag
+	// Only flags that are incompatible with the TUI, or that explicitly opt out,
+	// trigger headless mode. Operation flags (--set-cells, --randomize, etc.) are
+	// applied to the grid before the TUI opens instead.
+	isHeadless := *headlessFlag || *generateFlag || *showDashboardFlag || *pushFlag
 
 	// ── Optionally load remote GitHub grid ───────────────────────────────────
 	if *username == "" && !isHeadless && !*noPromptFlag {
@@ -444,6 +445,24 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+
+	// ── Apply operation flags to the grid before opening TUI ─────────────────
+	if *randomizeFlag || *excludeDays != "" || *excludeMonths != "" ||
+		*setDate != "" || *setCells != "" {
+		opFlags := agent.Flags{
+			Randomize:     *randomizeFlag,
+			Min:           *minFlag,
+			Max:           *maxFlag,
+			ExcludeDays:   *excludeDays,
+			ExcludeMonths: *excludeMonths,
+			SetDates:      *setDate,
+			SetCells:      *setCells,
+		}
+		if err := agent.ApplyOperations(g, opFlags); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
 	// ── Interactive TUI mode (default) ────────────────────────────────────────

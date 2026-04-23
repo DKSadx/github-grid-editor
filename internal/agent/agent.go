@@ -31,6 +31,49 @@ type Flags struct {
 	NoPrompt           bool
 }
 
+// ApplyOperations applies the grid-mutating operations from flags to g in the
+// canonical order: exclusions → randomize → set-date → set-cells.
+// It does not generate commits, push, or print anything.
+func ApplyOperations(g *grid.Grid, flags Flags) error {
+	if flags.ExcludeDays != "" {
+		if err := applyExcludeDays(g, flags.ExcludeDays); err != nil {
+			return fmt.Errorf("--exclude-days: %w", err)
+		}
+	}
+	if flags.ExcludeMonths != "" {
+		if err := applyExcludeMonths(g, flags.ExcludeMonths); err != nil {
+			return fmt.Errorf("--exclude-months: %w", err)
+		}
+	}
+	if flags.Randomize {
+		mn, mx := flags.Min, flags.Max
+		if mn <= 0 {
+			mn = 1
+		}
+		if mx < mn {
+			mx = mn + 49
+		}
+		applyRandomize(g, mn, mx)
+	}
+	if flags.SetDates != "" {
+		for _, spec := range strings.Split(flags.SetDates, ",") {
+			spec = strings.TrimSpace(spec)
+			if spec == "" {
+				continue
+			}
+			if err := applySetDate(g, spec); err != nil {
+				return fmt.Errorf("--set-date %q: %w", spec, err)
+			}
+		}
+	}
+	if flags.SetCells != "" {
+		if err := applySetCells(g, flags.SetCells); err != nil {
+			return fmt.Errorf("--set-cells: %w", err)
+		}
+	}
+	return nil
+}
+
 // Run applies the flag-driven operations to g and optionally generates commits.
 // Operations are applied in order: exclusions → randomize → date overrides → generate.
 func Run(g *grid.Grid, repoPath string, flags Flags) error {

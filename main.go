@@ -224,6 +224,9 @@ func main() {
 		case "install":
 			runInstall(os.Args[2:])
 			return
+		case "help":
+			printHelp()
+			return
 		default:
 			fmt.Fprintf(os.Stderr, "unknown command %q\n\nRun 'github-grid-editor --help' for usage.\n", os.Args[1])
 			os.Exit(1)

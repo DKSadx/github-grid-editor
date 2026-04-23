@@ -219,6 +219,7 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 | ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations |
 | ` + "`--push`" + ` | Push to GitHub after generating (prompts for remote URL if not set) |
 | ` + "`--no-prompt`" + ` | Suppress all interactive prompts (for AI agents / CI); uses defaults or errors |
+| ` + "`--headless`" + ` | Run without opening the TUI (headless mode) |
 
 ## Coordinate system
 

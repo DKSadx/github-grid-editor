@@ -107,8 +107,7 @@ func buildManifest(skillPath string) skillsManifest {
 			{Flag: "--set-date", Type: "string", Description: "Set an exact commit count for one or more specific dates. Comma-separated list of YYYY-MM-DD=N pairs."},
 			{Flag: "--set-cells", Type: "string", Description: "Set commit counts by flat cell index. Comma-separated idx:count pairs where idx = col*7+row (col 0 = oldest week, row 0 = Sunday). Out-of-range indices are silently skipped."},
 			{Flag: "--generate", Type: "bool", Description: "Write the commits to the repository. Required to produce output in headless mode."},
-			{Flag: "--dry-run", Type: "bool", Description: "Print a summary of what would be generated without writing any commits."},
-			{Flag: "--show-final-dashboard", Type: "bool", Description: "Render and print the contribution grid (as it would appear in the TUI) after applying all operations, then continue with --dry-run or --generate if also specified."},
+			{Flag: "--show-final-dashboard", Type: "bool", Description: "Render and print the contribution grid (as it would appear in the TUI) after applying all operations, then continue with --generate if also specified."},
 			{Flag: "--push", Type: "bool", Description: "Push to GitHub after generating. Prompts for the remote URL if no origin is configured."},
 			{Flag: "--no-prompt", Type: "bool", Description: "Suppress all interactive prompts. Intended for use with AI agents and CI automation — applies sensible defaults (e.g. current directory as repo, ~/.gitconfig identity) or fails with a clear error rather than blocking on input."},
 			{Flag: "--skills", Type: "bool", Description: "Print this JSON manifest and exit."},
@@ -117,7 +116,6 @@ func buildManifest(skillPath string) skillsManifest {
 			{Description: "Random commits for the past year, excluding weekends", Command: "github-grid-editor --randomize --exclude-days weekend --generate"},
 			{Description: "Random commits, 5–20 per day, no weekends, no December", Command: "github-grid-editor --randomize --min 5 --max 20 --exclude-days weekend --exclude-months dec --generate"},
 			{Description: "Load existing GitHub user data, then randomize on top", Command: "github-grid-editor --user DKSadx --randomize --min 1 --max 10 --generate"},
-			{Description: "Preview (dry-run) before generating", Command: "github-grid-editor --randomize --exclude-days sat,sun --dry-run"},
 			{Description: "Show the final contribution grid before committing to generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard"},
 			{Description: "Show dashboard and then generate", Command: "github-grid-editor --randomize --exclude-days weekend --show-final-dashboard --generate"},
 			{Description: "Set specific dates to specific commit counts", Command: "github-grid-editor --set-date 2025-12-25=0,2026-01-01=5 --generate"},
@@ -184,8 +182,8 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 ## Quick start
 
 ` + "```" + `bash
-# Always preview first
-` + exe + ` --randomize --exclude-days weekend --dry-run
+# Always preview first with --show-final-dashboard
+` + exe + ` --randomize --exclude-days weekend --show-final-dashboard
 
 # Then generate after the user confirms
 ` + exe + ` --randomize --exclude-days weekend --generate
@@ -193,10 +191,10 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 
 ## Workflow
 
-**Always show-final-dashboard or dry-run → confirm → generate.**
+**Always show-final-dashboard → confirm → generate.**
 
 1. Translate the user's request into flags
-2. Run with ` + "`--show-final-dashboard`" + ` (or ` + "`--dry-run`" + `) and show the output
+2. Run with ` + "`--show-final-dashboard`" + ` and show the output
 3. Ask the user to confirm
 4. Re-run with ` + "`--generate`" + `
 5. Share the push instructions printed by the tool
@@ -217,7 +215,6 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 | ` + "`--set-date YYYY-MM-DD=N`" + ` | Exact count for specific dates (comma-separated) |
 | ` + "`--set-cells idx:count`" + ` | Exact count by flat cell index — see coordinate system below |
 | ` + "`--generate`" + ` | Write commits to the repo |
-| ` + "`--dry-run`" + ` | Preview without writing |
 | ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations |
 | ` + "`--push`" + ` | Push to GitHub after generating (prompts for remote URL if not set) |
 | ` + "`--no-prompt`" + ` | Suppress all interactive prompts (for AI agents / CI); uses defaults or errors |

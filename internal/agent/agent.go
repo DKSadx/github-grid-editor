@@ -26,7 +26,6 @@ type Flags struct {
 	SetDates           string // comma-separated "YYYY-MM-DD=N" specs
 	SetCells           string // comma-separated "idx:count" pairs, idx = col*7+row
 	Generate           bool
-	DryRun             bool
 	ShowFinalDashboard bool
 	Push               bool
 	NoPrompt           bool
@@ -86,11 +85,6 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 	}
 
 	painted := g.PaintedCells()
-
-	if flags.DryRun {
-		printDryRun(painted)
-		return nil
-	}
 
 	if !flags.Generate {
 		fmt.Printf("%d days with commits configured. Use --generate to write commits.\n", len(painted))
@@ -258,27 +252,3 @@ func applySetCells(g *grid.Grid, spec string) error {
 	return nil
 }
 
-// printDryRun prints a summary of what would be generated.
-func printDryRun(painted []grid.Cell) {
-	total := 0
-	for _, c := range painted {
-		total += c.EffectiveCount()
-	}
-	fmt.Printf("DRY RUN — %d days, %d total commits\n\n", len(painted), total)
-
-	const maxShow = 15
-	show := painted
-	if len(painted) > maxShow {
-		show = painted[:10]
-	}
-	for _, c := range show {
-		fmt.Printf("  %s  %d commits\n", c.Date.Format("2006-01-02 (Mon)"), c.EffectiveCount())
-	}
-	if len(painted) > maxShow {
-		omit := len(painted) - 10 - 5
-		fmt.Printf("  ... (%d more days) ...\n", omit)
-		for _, c := range painted[len(painted)-5:] {
-			fmt.Printf("  %s  %d commits\n", c.Date.Format("2006-01-02 (Mon)"), c.EffectiveCount())
-		}
-	}
-}

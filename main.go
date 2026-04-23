@@ -158,7 +158,6 @@ func printHelp() {
 
 	sb.WriteString(renderSection("OUTPUT", []flagEntry{
 		{"--generate", "", "Write commits to the repository", ""},
-		{"--dry-run", "", "Preview without writing any commits", ""},
 		{"--show-final-dashboard", "", "Print the contribution grid that would be generated", ""},
 		{"--push", "", "Push to GitHub after generating (prompts for remote URL if not set)", ""},
 	}))
@@ -175,7 +174,6 @@ func printHelp() {
 	examples := []struct{ comment, cmd string }{
 		{"Interactive TUI", "github-grid-editor"},
 		{"Random commits, no weekends", "github-grid-editor --randomize --exclude-days weekend --generate"},
-		{"Preview before generating", "github-grid-editor --randomize --min 5 --max 20 --exclude-days weekend --dry-run"},
 		{"Load user data, then boost", "github-grid-editor --user DKSadx --randomize --min 1 --max 10 --generate"},
 		{"Skip December and weekends", "github-grid-editor --randomize --exclude-days weekend --exclude-months dec --generate"},
 		{"Pin specific dates to zero", "github-grid-editor --set-date 2025-12-25=0,2026-01-01=0 --generate"},
@@ -249,7 +247,6 @@ func main() {
 	setDate       := flag.String("set-date", "", "Set exact counts: YYYY-MM-DD=N[,YYYY-MM-DD=N,…]")
 	setCells      := flag.String("set-cells", "", "Set commit counts by flat cell index: idx:count[,idx:count,…]  (idx = col*7+row)")
 	generateFlag        := flag.Bool("generate", false, "Generate commits after applying operations")
-	dryRunFlag          := flag.Bool("dry-run", false, "Preview operations without writing commits")
 	showDashboardFlag   := flag.Bool("show-final-dashboard", false, "Print the contribution grid that would be generated and exit")
 	pushFlag            := flag.Bool("push", false, "Push to GitHub after generating (adds remote origin if missing)")
 	skillsFlag          := flag.Bool("skills", false, "Print JSON skills manifest and exit")
@@ -381,7 +378,7 @@ func main() {
 	}
 
 	// ── Detect headless mode early (needed to gate interactive prompts) ──────
-	isHeadless := *generateFlag || *dryRunFlag || *randomizeFlag ||
+	isHeadless := *generateFlag || *randomizeFlag ||
 		*excludeDays != "" || *excludeMonths != "" || *setDate != "" ||
 		*setCells != "" || *showDashboardFlag || *pushFlag
 
@@ -435,7 +432,6 @@ func main() {
 			SetDates:           *setDate,
 			SetCells:           *setCells,
 			Generate:           *generateFlag,
-			DryRun:             *dryRunFlag,
 			ShowFinalDashboard: *showDashboardFlag,
 			Push:               *pushFlag,
 			NoPrompt:           *noPromptFlag,

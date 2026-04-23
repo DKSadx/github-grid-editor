@@ -14,7 +14,7 @@ Paint your GitHub contribution graph with backdated commits — interactively or
 - **Pattern painting** — use `--set-cells` to paint arbitrary pixel patterns on the graph
 - **Push to GitHub** — push the generated repo directly from the tool or TUI
 - **Custom git identity** — override the author name and email per-run
-- **Dry-run preview** — inspect what would be generated before writing anything
+- **Grid preview** — print the contribution grid before writing anything with `--show-final-dashboard`
 - **Claude Code skill** — install as a `/github-grid-editor` skill for AI-assisted graph painting
 
 ## Installation
@@ -63,7 +63,6 @@ Applied in order: **exclusions → randomize → set-date → set-cells**
 | Flag | Description |
 |------|-------------|
 | `--generate` | Write commits to the repository |
-| `--dry-run` | Preview without writing any commits |
 | `--show-final-dashboard` | Print the contribution grid and exit |
 | `--push` | Push to GitHub after generating (prompts for remote URL if not set) |
 
@@ -86,8 +85,14 @@ Applied in order: **exclusions → randomize → set-date → set-cells**
 # Open the interactive TUI
 github-grid-editor
 
+# Recreate the included 2012 reference screenshot
+./examples/2012-reference.sh
+
+# Preview a Pac-Man scene
+./examples/pacman-scene.sh
+
 # Preview random commits on weekdays (no writes)
-github-grid-editor --randomize --exclude-days weekend --dry-run
+github-grid-editor --randomize --exclude-days weekend --show-final-dashboard
 
 # Generate random commits, skip weekends
 github-grid-editor --randomize --exclude-days weekend --generate

@@ -12,7 +12,7 @@ go build -o github-grid-editor .
 ./github-grid-editor
 
 # Run (headless example)
-./github-grid-editor --randomize --exclude-days weekend --dry-run
+./github-grid-editor --randomize --exclude-days weekend --generate
 
 # Run tests
 go test ./...

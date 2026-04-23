@@ -85,6 +85,9 @@ type Model struct {
 	// cancelCh is closed to signal the commit goroutine to stop.
 	cancelCh   chan struct{}
 	escPending bool // true after first esc press during generation (waiting for second)
+	// export popup state
+	exportPopupOpen bool
+	exportCmd       string
 }
 
 // NewModel creates a new TUI model.
@@ -261,6 +264,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		// When export popup is open, any key closes it.
+		if m.exportPopupOpen {
+			switch msg.String() {
+			case "esc", "enter":
+				m.exportPopupOpen = false
+				m.exportCmd = ""
+			}
+			return m, nil
+		}
+
 		// When commit-count popup is open, route all keys to popup handling.
 		if m.popupOpen {
 			switch msg.String() {
@@ -392,6 +405,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.generateCmd()
 				}
 			}
+		case "e":
+			cmd := buildExportCommand(m)
+			m.exportCmd = cmd
+			m.exportPopupOpen = true
 		case "I":
 			m.identityPopupOpen = true
 			m.identityField = 0
@@ -748,6 +765,19 @@ func (m Model) View() string {
 
 	if m.yearPopupOpen {
 		popup := renderYearPopup(m.yearInput)
+		if m.width > 0 && m.height > 0 {
+			return lipgloss.Place(
+				m.width, m.height,
+				lipgloss.Center, lipgloss.Center,
+				popup,
+				lipgloss.WithWhitespaceBackground(AppBgColor),
+			)
+		}
+		return popup
+	}
+
+	if m.exportPopupOpen {
+		popup := renderExportPopup(m.exportCmd)
 		if m.width > 0 && m.height > 0 {
 			return lipgloss.Place(
 				m.width, m.height,

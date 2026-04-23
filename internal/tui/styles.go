@@ -251,3 +251,18 @@ func renderPopup(date, input string) string {
 	body := fmt.Sprintf("%s\n%s\n\n%s\n\n%s", title, subtitle, field, hint)
 	return popupStyle.Render(body)
 }
+
+// renderExportPopup renders the read-only export command popup.
+// cmd is the full CLI command string, or "" if there are no edits.
+func renderExportPopup(cmd string) string {
+	title := popupTitleStyle.Render("Export command")
+	var content string
+	if cmd == "" {
+		content = popupHintStyle.Render("No edits to export")
+	} else {
+		content = popupInputStyle.Render(cmd)
+	}
+	hint := popupHintStyle.Render("enter / esc  close")
+	body := fmt.Sprintf("%s\n\n%s\n\n%s", title, content, hint)
+	return popupStyle.Render(body)
+}

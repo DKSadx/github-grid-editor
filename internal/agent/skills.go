@@ -110,6 +110,7 @@ func buildManifest(skillPath string) skillsManifest {
 			{Flag: "--show-final-dashboard", Type: "bool", Description: "Render and print the contribution grid (as it would appear in the TUI) after applying all operations, then continue with --generate if also specified."},
 			{Flag: "--push", Type: "bool", Description: "Push to GitHub after generating. Prompts for the remote URL if no origin is configured."},
 			{Flag: "--no-prompt", Type: "bool", Description: "Suppress all interactive prompts. Intended for use with AI agents and CI automation — applies sensible defaults (e.g. current directory as repo, ~/.gitconfig identity) or fails with a clear error rather than blocking on input."},
+			{Flag: "--headless", Type: "bool", Description: "Run in headless/non-interactive mode without opening the TUI."},
 			{Flag: "--skills", Type: "bool", Description: "Print this JSON manifest and exit."},
 		},
 		Examples: []example{

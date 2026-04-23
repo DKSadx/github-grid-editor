@@ -343,7 +343,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.g.DecrementCommitCount(m.cursorRow, m.cursorCol)
 				}
 			}
-		case "e":
+		case "s":
 			if !m.g.IsCellExcluded(m.cursorRow, m.cursorCol) {
 				if c := m.g.CellAt(m.cursorRow, m.cursorCol); c != nil {
 					m.popupOpen = true

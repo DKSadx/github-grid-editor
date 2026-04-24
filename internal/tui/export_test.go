@@ -62,6 +62,7 @@ func TestBuildExportCommand_ContextFlags(t *testing.T) {
 	m := Model{
 		g:        g,
 		username: "DKSadx",
+		repoPath: "/repos/mygraph",
 		year:     2025,
 		gitName:  "Sadx",
 		gitEmail: "sadx@example.com",
@@ -69,6 +70,7 @@ func TestBuildExportCommand_ContextFlags(t *testing.T) {
 	got := buildExportCommand(m)
 	want := "github-grid-editor \\\n" +
 		"  --user DKSadx \\\n" +
+		"  --path /repos/mygraph \\\n" +
 		"  --year 2025 \\\n" +
 		"  --git-name Sadx \\\n" +
 		"  --git-email sadx@example.com \\\n" +

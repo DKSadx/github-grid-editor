@@ -38,6 +38,9 @@ func buildExportCommand(m Model) string {
 	if m.username != "" {
 		lines = append(lines, "  --user "+m.username)
 	}
+	if m.repoPath != "" {
+		lines = append(lines, "  --path "+quoteArg(m.repoPath))
+	}
 	if m.year != 0 {
 		lines = append(lines, fmt.Sprintf("  --year %d", m.year))
 	}

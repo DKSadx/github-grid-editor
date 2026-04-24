@@ -7,14 +7,11 @@ import (
 	"github.com/sadx/github-grid-editor/internal/grid"
 )
 
+const setCellsMaxLineLen = 80
+
 // buildExportCommand assembles a github-grid-editor CLI command that reproduces
-// the user's edits as delta commits. Only cells with CommitCount > 0 and a
-// positive delta (CommitCount - FetchedCount) are included in --set-cells.
-// Untouched cells (CommitCount == 0) are omitted — their FetchedCount baseline
-// is restored by --user re-fetching when the command is run.
-// This assumption only holds when --user is included in the exported command
-// (i.e. when the session was started with a username). On a blank canvas with
-// no username, untouched cells are simply absent from the generated repo.
+// the user's edits. Each flag is on its own line separated by " \" for
+// shell readability. The --set-cells value is chunked to keep lines ≤ 80 chars.
 // Returns "" if there are no edits with a positive delta.
 func buildExportCommand(m Model) string {
 	var specs []string
@@ -36,23 +33,56 @@ func buildExportCommand(m Model) string {
 		return ""
 	}
 
-	var parts []string
-	parts = append(parts, "github-grid-editor")
+	var lines []string
+	lines = append(lines, "github-grid-editor")
 	if m.username != "" {
-		parts = append(parts, "--user", m.username)
+		lines = append(lines, "  --user "+m.username)
 	}
 	if m.year != 0 {
-		parts = append(parts, "--year", fmt.Sprintf("%d", m.year))
+		lines = append(lines, fmt.Sprintf("  --year %d", m.year))
 	}
 	if m.gitName != "" {
-		parts = append(parts, "--git-name", quoteArg(m.gitName))
+		lines = append(lines, "  --git-name "+quoteArg(m.gitName))
 	}
 	if m.gitEmail != "" {
-		parts = append(parts, "--git-email", quoteArg(m.gitEmail))
+		lines = append(lines, "  --git-email "+quoteArg(m.gitEmail))
 	}
-	parts = append(parts, "--set-cells", strings.Join(specs, ","))
-	parts = append(parts, "--generate")
-	return strings.Join(parts, " ")
+	lines = append(lines, buildSetCellsLines(specs)...)
+	lines = append(lines, "  --generate")
+
+	return strings.Join(lines, " \\\n")
+}
+
+// buildSetCellsLines breaks the --set-cells spec list into lines of ≤ setCellsMaxLineLen chars.
+// The first line starts with "  --set-cells "; continuation lines are indented "    ".
+func buildSetCellsLines(specs []string) []string {
+	const firstPrefix = "  --set-cells "
+	const contPrefix = "    "
+
+	var result []string
+	prefix := firstPrefix
+	current := prefix
+
+	for i, spec := range specs {
+		isLast := i == len(specs)-1
+		entry := spec
+		if !isLast {
+			entry += ","
+		}
+		if current == prefix {
+			current += entry
+		} else if len(current)+len(entry) <= setCellsMaxLineLen {
+			current += entry
+		} else {
+			result = append(result, current)
+			prefix = contPrefix
+			current = prefix + entry
+		}
+	}
+	if current != firstPrefix && current != contPrefix {
+		result = append(result, current)
+	}
+	return result
 }
 
 // quoteArg wraps s in double quotes if it contains whitespace.

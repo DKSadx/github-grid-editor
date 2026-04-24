@@ -269,6 +269,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Export view: c copies, esc closes.
 		if m.exportViewOpen {
 			switch msg.String() {
+			case "q", "ctrl+c":
+				return m, tea.Quit
 			case "esc":
 				m.exportViewOpen = false
 				m.exportCmd = ""

@@ -51,7 +51,6 @@ func buildExportCommand(m Model) string {
 		lines = append(lines, "  --git-email "+quoteArg(m.gitEmail))
 	}
 	lines = append(lines, buildSetCellsLines(specs)...)
-	lines = append(lines, "  --generate")
 
 	return strings.Join(lines, " \\\n")
 }

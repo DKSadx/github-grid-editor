@@ -18,7 +18,7 @@ func TestBuildExportCommand_SingleCellNoFetched(t *testing.T) {
 	g := grid.NewBlankGrid()
 	g.CellAt(0, 0).CommitCount = 10 // row=0, col=0 → idx=0
 	m := Model{g: g}
-	want := "github-grid-editor \\\n  --set-cells 0:10 \\\n  --generate"
+	want := "github-grid-editor \\\n  --set-cells 0:10"
 	if got := buildExportCommand(m); got != want {
 		t.Errorf("want:\n%s\n\ngot:\n%s", want, got)
 	}
@@ -30,7 +30,7 @@ func TestBuildExportCommand_DeltaCalculation(t *testing.T) {
 	c.CommitCount = 30
 	c.FetchedCount = 5
 	m := Model{g: g}
-	want := "github-grid-editor \\\n  --set-cells 15:25 \\\n  --generate"
+	want := "github-grid-editor \\\n  --set-cells 15:25"
 	if got := buildExportCommand(m); got != want {
 		t.Errorf("want:\n%s\n\ngot:\n%s", want, got)
 	}
@@ -74,8 +74,7 @@ func TestBuildExportCommand_ContextFlags(t *testing.T) {
 		"  --year 2025 \\\n" +
 		"  --git-name Sadx \\\n" +
 		"  --git-email sadx@example.com \\\n" +
-		"  --set-cells 0:5 \\\n" +
-		"  --generate"
+		"  --set-cells 0:5"
 	if got != want {
 		t.Errorf("want:\n%s\n\ngot:\n%s", want, got)
 	}

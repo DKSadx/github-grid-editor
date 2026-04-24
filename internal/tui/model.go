@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
@@ -85,9 +86,10 @@ type Model struct {
 	// cancelCh is closed to signal the commit goroutine to stop.
 	cancelCh   chan struct{}
 	escPending bool // true after first esc press during generation (waiting for second)
-	// export popup state
-	exportPopupOpen bool
-	exportCmd       string
+	// export view state
+	exportViewOpen bool
+	copiedHint     bool
+	exportCmd      string
 }
 
 // NewModel creates a new TUI model.
@@ -264,10 +266,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		// When export popup is open, any key closes it.
-		if m.exportPopupOpen {
-			m.exportPopupOpen = false
-			m.exportCmd = ""
+		// Export view: c copies, esc closes.
+		if m.exportViewOpen {
+			switch msg.String() {
+			case "esc":
+				m.exportViewOpen = false
+				m.exportCmd = ""
+				m.copiedHint = false
+			case "c":
+				if m.exportCmd != "" {
+					clipboard.WriteAll(m.exportCmd) //nolint:errcheck
+					m.copiedHint = true
+				}
+			default:
+				m.copiedHint = false
+			}
 			return m, nil
 		}
 
@@ -403,9 +416,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "e":
-			cmd := buildExportCommand(m)
-			m.exportCmd = cmd
-			m.exportPopupOpen = true
+			m.exportCmd = buildExportCommand(m)
+			m.exportViewOpen = true
+			m.copiedHint = false
 		case "I":
 			m.identityPopupOpen = true
 			m.identityField = 0
@@ -773,17 +786,8 @@ func (m Model) View() string {
 		return popup
 	}
 
-	if m.exportPopupOpen {
-		popup := renderExportPopup(m.exportCmd)
-		if m.width > 0 && m.height > 0 {
-			return lipgloss.Place(
-				m.width, m.height,
-				lipgloss.Center, lipgloss.Center,
-				popup,
-				lipgloss.WithWhitespaceBackground(AppBgColor),
-			)
-		}
-		return popup
+	if m.exportViewOpen {
+		return renderExportView(m.exportCmd, m.copiedHint)
 	}
 
 	if m.width > 0 && m.height > 0 {

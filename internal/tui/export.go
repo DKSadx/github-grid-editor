@@ -50,18 +50,25 @@ func buildExportCommand(m Model) string {
 	if m.gitEmail != "" {
 		lines = append(lines, "  --git-email "+quoteArg(m.gitEmail))
 	}
-	lines = append(lines, buildSetCellsLines(specs)...)
+	lines = append(lines, buildSetCellsArg(specs))
 
 	return strings.Join(lines, " \\\n")
 }
 
-// buildSetCellsLines breaks the --set-cells spec list into lines of ≤ setCellsMaxLineLen chars.
-// The first line starts with "  --set-cells "; continuation lines are indented "    ".
-func buildSetCellsLines(specs []string) []string {
-	const firstPrefix = "  --set-cells "
+// buildSetCellsArg builds the --set-cells flag with its value wrapped in single
+// quotes. When the value exceeds setCellsMaxLineLen chars, it is split across
+// multiple lines using a quoted newline so the shell keeps the whole value as
+// one argument. Continuation lines are indented 4 spaces.
+func buildSetCellsArg(specs []string) string {
+	const firstPrefix = "  --set-cells '"
 	const contPrefix = "    "
 
-	var result []string
+	all := strings.Join(specs, ",")
+	if len(firstPrefix)+len(all)+1 <= setCellsMaxLineLen { // +1 for closing '
+		return firstPrefix + all + "'"
+	}
+
+	var b strings.Builder
 	prefix := firstPrefix
 	current := prefix
 
@@ -76,15 +83,13 @@ func buildSetCellsLines(specs []string) []string {
 		} else if len(current)+len(entry) <= setCellsMaxLineLen {
 			current += entry
 		} else {
-			result = append(result, current)
+			b.WriteString(current + "\n")
 			prefix = contPrefix
 			current = prefix + entry
 		}
 	}
-	if current != firstPrefix && current != contPrefix {
-		result = append(result, current)
-	}
-	return result
+	b.WriteString(current + "'")
+	return b.String()
 }
 
 // quoteArg wraps s in double quotes if it contains whitespace.

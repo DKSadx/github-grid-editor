@@ -18,7 +18,7 @@ func TestBuildExportCommand_SingleCellNoFetched(t *testing.T) {
 	g := grid.NewBlankGrid()
 	g.CellAt(0, 0).CommitCount = 10 // row=0, col=0 → idx=0
 	m := Model{g: g}
-	want := "github-grid-editor \\\n  --set-cells 0:10"
+	want := "github-grid-editor \\\n  --set-cells '0:10'"
 	if got := buildExportCommand(m); got != want {
 		t.Errorf("want:\n%s\n\ngot:\n%s", want, got)
 	}
@@ -30,7 +30,7 @@ func TestBuildExportCommand_DeltaCalculation(t *testing.T) {
 	c.CommitCount = 30
 	c.FetchedCount = 5
 	m := Model{g: g}
-	want := "github-grid-editor \\\n  --set-cells 15:25"
+	want := "github-grid-editor \\\n  --set-cells '15:25'"
 	if got := buildExportCommand(m); got != want {
 		t.Errorf("want:\n%s\n\ngot:\n%s", want, got)
 	}
@@ -74,7 +74,7 @@ func TestBuildExportCommand_ContextFlags(t *testing.T) {
 		"  --year 2025 \\\n" +
 		"  --git-name Sadx \\\n" +
 		"  --git-email sadx@example.com \\\n" +
-		"  --set-cells 0:5"
+		"  --set-cells '0:5'"
 	if got != want {
 		t.Errorf("want:\n%s\n\ngot:\n%s", want, got)
 	}
@@ -103,11 +103,19 @@ func TestBuildExportCommand_SetCellsChunking(t *testing.T) {
 	if !strings.Contains(got, "--set-cells") {
 		t.Errorf("missing --set-cells in:\n%s", got)
 	}
-	// Each line must be ≤ 82 chars (80 content + " \").
+	// The --set-cells value must be wrapped in single quotes.
+	if !strings.Contains(got, "--set-cells '") {
+		t.Errorf("expected single-quoted --set-cells value in:\n%s", got)
+	}
+	// Each line must be ≤ 82 chars (80 content + " \" or trailing quote).
 	for i, line := range strings.Split(got, "\n") {
 		bare := strings.TrimSuffix(line, " \\")
 		if len(bare) > 80 {
 			t.Errorf("line %d too long (%d chars): %q", i, len(bare), bare)
 		}
+	}
+	// Wrapping must have occurred (continuation line indented 4 spaces).
+	if !strings.Contains(got, "\n    ") {
+		t.Errorf("expected wrapped --set-cells continuation line in:\n%s", got)
 	}
 }

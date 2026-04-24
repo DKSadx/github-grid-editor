@@ -279,6 +279,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.exportCmd != "" {
 					clipboard.WriteAll(m.exportCmd) //nolint:errcheck
 					m.copiedHint = true
+				} else {
+					m.copiedHint = false
 				}
 			default:
 				m.copiedHint = false
@@ -789,7 +791,16 @@ func (m Model) View() string {
 	}
 
 	if m.exportViewOpen {
-		return renderExportView(m.exportCmd, m.copiedHint)
+		content := renderExportView(m.exportCmd, m.copiedHint)
+		if m.width > 0 && m.height > 0 {
+			return lipgloss.Place(
+				m.width, m.height,
+				lipgloss.Left, lipgloss.Top,
+				content,
+				lipgloss.WithWhitespaceBackground(AppBgColor),
+			)
+		}
+		return content
 	}
 
 	if m.width > 0 && m.height > 0 {

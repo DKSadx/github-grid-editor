@@ -115,6 +115,45 @@ func TestPaintedCells_ExcludesFutureDates(t *testing.T) {
 	t.Skip("no future cells in current 52-week window")
 }
 
+func TestPaintedCells_YearModeIncludesFutureDatesInSelectedYear(t *testing.T) {
+	year := time.Now().UTC().Year() + 1
+	g := grid.NewBlankGridForYear(year)
+	for col := 0; col < g.NumCols; col++ {
+		for row := 0; row < grid.Rows; row++ {
+			c := g.CellAt(row, col)
+			if c != nil && c.Date.Year() == year {
+				c.CommitCount = 5
+				painted := g.PaintedCells()
+				if len(painted) == 0 {
+					t.Fatal("PaintedCells() = empty, want future in-year cell included")
+				}
+				if !painted[0].Date.Equal(c.Date) {
+					t.Fatalf("PaintedCells()[0].Date = %s, want %s", painted[0].Date.Format("2006-01-02"), c.Date.Format("2006-01-02"))
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no in-year cell found")
+}
+
+func TestPaintedCells_YearModeExcludesPaddingDates(t *testing.T) {
+	g := grid.NewBlankGridForYear(2025)
+	for col := 0; col < g.NumCols; col++ {
+		for row := 0; row < grid.Rows; row++ {
+			c := g.CellAt(row, col)
+			if c != nil && c.Date.Year() != 2025 {
+				c.CommitCount = 5
+				if got := g.PaintedCells(); len(got) != 0 {
+					t.Fatalf("PaintedCells() len = %d, want 0 for out-of-year padding", len(got))
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no padding cell found")
+}
+
 // ── LevelAt ───────────────────────────────────────────────────────────────
 
 func TestLevelAt_EmptyGrid(t *testing.T) {
@@ -257,6 +296,13 @@ func TestNewBlankGridForYear_ZeroPreservesExistingBehavior(t *testing.T) {
 	}
 }
 
+func TestNewBlankGridForYear_TracksSelectedYear(t *testing.T) {
+	g := grid.NewBlankGridForYear(2025)
+	if g.Year != 2025 {
+		t.Errorf("Year = %d, want 2025", g.Year)
+	}
+}
+
 // ── ClearAllCommits ───────────────────────────────────────────────────────
 
 func TestClearAllCommits(t *testing.T) {
@@ -308,5 +354,12 @@ func TestMonthLabel_BoundaryShowsNewMonth(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+func TestMonthLabel_YearModeStartsAtJanuary(t *testing.T) {
+	g := grid.NewBlankGridForYear(2025)
+	if got := g.MonthLabel(0); got != "Jan" {
+		t.Errorf("MonthLabel(0) = %q, want Jan", got)
 	}
 }

@@ -89,7 +89,7 @@ func Run(g *grid.Grid, repoPath string, flags Flags) error {
 		}
 	}
 
-	// 2. Randomize non-excluded, non-future cells.
+	// 2. Randomize non-excluded active cells.
 	if flags.Randomize {
 		mn, mx := flags.Min, flags.Max
 		if mn <= 0 {
@@ -218,18 +218,17 @@ func applyExcludeMonths(g *grid.Grid, months string) error {
 	return nil
 }
 
-// applyRandomize assigns random commit counts to all non-excluded, non-future cells.
+// applyRandomize assigns random commit counts to all non-excluded active cells.
 func applyRandomize(g *grid.Grid, min, max int) {
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	spread := max - min + 1
-	now := time.Now().UTC()
 	for row := 0; row < grid.Rows; row++ {
 		for col := 0; col < g.NumCols; col++ {
 			if g.IsCellExcluded(row, col) {
 				continue
 			}
 			c := g.CellAt(row, col)
-			if c == nil || c.Date.After(now) {
+			if c == nil || !g.IsActiveDate(c.Date) {
 				continue
 			}
 			c.CommitCount = min + rng.Intn(spread)
@@ -255,7 +254,7 @@ func applySetDate(g *grid.Grid, spec string) error {
 	for row := 0; row < grid.Rows; row++ {
 		for col := 0; col < g.NumCols; col++ {
 			c := g.CellAt(row, col)
-			if c != nil && c.Date.Format("2006-01-02") == key {
+			if c != nil && g.IsActiveDate(c.Date) && c.Date.Format("2006-01-02") == key {
 				c.CommitCount = count
 				return nil
 			}
@@ -294,4 +293,3 @@ func applySetCells(g *grid.Grid, spec string) error {
 	}
 	return nil
 }
-

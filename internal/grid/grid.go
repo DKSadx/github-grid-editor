@@ -22,6 +22,7 @@ type Grid struct {
 	Cells          [Rows][MaxCols]Cell
 	NumCols        int       // actual number of week columns
 	StartDate      time.Time // the Sunday that starts column 0
+	Year           int       // 0 = rolling 52-week window, otherwise fixed calendar year
 	ExcludedDays   [7]bool   // rows (0=Sun..6=Sat) that are non-editable
 	ExcludedMonths [12]bool  // months (0=Jan..11=Dec) that are non-editable
 }
@@ -44,7 +45,19 @@ func (g *Grid) IsCellExcluded(row, col int) bool {
 	if c == nil {
 		return false
 	}
+	if g.Year != 0 && c.Date.Year() != g.Year {
+		return true
+	}
 	return g.ExcludedMonths[int(c.Date.Month())-1]
+}
+
+// IsActiveDate reports whether date participates in editing and generation.
+// Rolling mode excludes future dates; fixed-year mode includes the whole year.
+func (g *Grid) IsActiveDate(date time.Time) bool {
+	if g.Year != 0 {
+		return date.Year() == g.Year
+	}
+	return !date.After(time.Now().UTC())
 }
 
 // startSunday returns the most recent Sunday on or before t.
@@ -101,6 +114,7 @@ func buildGrid(cells map[string]int, counts map[string]int, year int) *Grid {
 	g := &Grid{
 		NumCols:   numCols,
 		StartDate: startDate,
+		Year:      year,
 	}
 
 	for col := 0; col < numCols; col++ {
@@ -167,13 +181,12 @@ func (g *Grid) ClearAllCommits() {
 
 // PaintedCells returns all cells that should produce commits: either the user
 // has set a CommitCount, or there are already fetched upstream commits.
-// Future-dated cells are excluded.
 func (g *Grid) PaintedCells() []Cell {
 	var result []Cell
 	for col := 0; col < g.NumCols; col++ {
 		for row := 0; row < Rows; row++ {
 			c := g.Cells[row][col]
-			if c.EffectiveCount() > 0 && !c.Date.After(time.Now().UTC()) {
+			if c.EffectiveCount() > 0 && g.IsActiveDate(c.Date) {
 				result = append(result, c)
 			}
 		}
@@ -187,6 +200,16 @@ func (g *Grid) MonthLabel(col int) string {
 	if col < 0 || col >= g.NumCols {
 		return ""
 	}
+	if g.Year != 0 {
+		month, ok := g.columnMonth(col)
+		if !ok {
+			return ""
+		}
+		if prevMonth, ok := g.columnMonth(col - 1); !ok || month != prevMonth {
+			return month.String()[:3]
+		}
+		return ""
+	}
 	// The Sunday starting this week column
 	weekStart := g.StartDate.AddDate(0, 0, col*7)
 	// Show label if this is the first column or a new month starts here
@@ -198,6 +221,19 @@ func (g *Grid) MonthLabel(col int) string {
 		return weekStart.Format("Jan")
 	}
 	return ""
+}
+
+func (g *Grid) columnMonth(col int) (time.Month, bool) {
+	if col < 0 || col >= g.NumCols {
+		return time.January, false
+	}
+	for row := 0; row < Rows; row++ {
+		date := g.Cells[row][col].Date
+		if g.IsActiveDate(date) {
+			return date.Month(), true
+		}
+	}
+	return time.January, false
 }
 
 // EffectiveCount returns the count to use for display and generation:

@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sadx/github-grid-editor/internal/grid"
 )
@@ -188,6 +189,23 @@ func TestApplySetDate_OutOfRange(t *testing.T) {
 	}
 }
 
+func TestApplySetDate_YearModeRejectsPaddingDate(t *testing.T) {
+	g := grid.NewBlankGridForYear(2025)
+	for col := 0; col < g.NumCols; col++ {
+		for row := 0; row < grid.Rows; row++ {
+			c := g.CellAt(row, col)
+			if c != nil && c.Date.Year() != 2025 {
+				spec := c.Date.Format("2006-01-02") + "=5"
+				if err := applySetDate(g, spec); err == nil {
+					t.Fatalf("expected padding date %s to be rejected", c.Date.Format("2006-01-02"))
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no padding cell found")
+}
+
 func TestApplySetDate_MissingEquals(t *testing.T) {
 	g := grid.NewBlankGrid()
 	if err := applySetDate(g, "2024-01-01"); err == nil {
@@ -256,6 +274,33 @@ func TestApplySetCells_ZeroCount(t *testing.T) {
 	}
 	if g.Cells[0][0].CommitCount != 0 {
 		t.Errorf("Cells[0][0].CommitCount = %d, want 0", g.Cells[0][0].CommitCount)
+	}
+}
+
+func TestApplyRandomize_YearModeIncludesFutureDates(t *testing.T) {
+	year := time.Now().UTC().Year() + 1
+	g := grid.NewBlankGridForYear(year)
+	applyRandomize(g, 2, 2)
+
+	var foundActive bool
+	for col := 0; col < g.NumCols; col++ {
+		for row := 0; row < grid.Rows; row++ {
+			c := g.CellAt(row, col)
+			if c == nil {
+				continue
+			}
+			if c.Date.Year() == year {
+				foundActive = true
+				if c.CommitCount != 2 {
+					t.Fatalf("in-year cell %s CommitCount = %d, want 2", c.Date.Format("2006-01-02"), c.CommitCount)
+				}
+			} else if c.CommitCount != 0 {
+				t.Fatalf("padding cell %s CommitCount = %d, want 0", c.Date.Format("2006-01-02"), c.CommitCount)
+			}
+		}
+	}
+	if !foundActive {
+		t.Fatal("no in-year cells found")
 	}
 }
 

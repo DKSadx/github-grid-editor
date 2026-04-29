@@ -183,11 +183,12 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 ## Quick start
 
 ` + "```" + `bash
-# Always preview first with --show-final-dashboard
-` + exe + ` --randomize --exclude-days weekend --show-final-dashboard
+# Always preview first — always pass --path /tmp/grid-preview-$$ so the tool
+# doesn't fail when run from an existing repo
+` + exe + ` --randomize --exclude-days weekend --show-final-dashboard --headless --no-prompt --path /tmp/grid-preview-$$
 
-# Then generate after the user confirms
-` + exe + ` --randomize --exclude-days weekend --generate
+# Then generate after the user confirms (ask the user for their desired --path)
+` + exe + ` --randomize --exclude-days weekend --path /path/to/empty-repo --no-prompt --generate
 ` + "```" + `
 
 ## Workflow
@@ -195,10 +196,12 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 **Always show-final-dashboard → confirm → generate.**
 
 1. Translate the user's request into flags
-2. Run with ` + "`--show-final-dashboard`" + ` and show the output
-3. Ask the user to confirm
-4. Re-run with ` + "`--generate`" + `
+2. Run with ` + "`--show-final-dashboard --headless --no-prompt --path /tmp/grid-preview-$$`" + ` and show the output
+3. Ask the user to confirm, and ask for the destination path (must be empty or non-existent)
+4. Re-run with ` + "`--generate --path <their-path> --no-prompt`" + `
 5. Share the push instructions printed by the tool
+
+> **Path rule**: previews always use a temp path (` + "`/tmp/grid-preview-$$`" + `). Generation always uses the user-supplied destination path. The tool refuses to write to any directory that already contains commits.
 
 ## Flag reference
 
@@ -262,7 +265,7 @@ When the user asks to paint a pattern on their graph:
 
 1. **Fetch and preview existing graph:**
 ` + "```" + `bash
-` + exe + ` --user <username> --show-final-dashboard
+` + exe + ` --user <username> --show-final-dashboard --headless --no-prompt --path /tmp/grid-preview-$$
 ` + "```" + `
 
 2. **Compute startCol** from the user's natural language position ("centered", "week 10", "left side").
@@ -271,7 +274,7 @@ When the user asks to paint a pattern on their graph:
 
 4. **Preview with pattern applied:**
 ` + "```" + `bash
-` + exe + ` --user <username> --set-cells <coords> --show-final-dashboard
+` + exe + ` --user <username> --set-cells <coords> --show-final-dashboard --headless --no-prompt --path /tmp/grid-preview-$$
 ` + "```" + `
 
 5. **Show preview to user.** Ask: "Does this look right? Say 'move it left/right N weeks' to reposition, or confirm to generate."
@@ -313,6 +316,111 @@ The tool prints push instructions. Share them with the user:
 
 ` + "```" + `bash
 cd "<repo-path>" && git remote add origin <your-repo-url> && git push -u origin main
+` + "```" + `
+
+## Tracing patterns from a screenshot image
+
+When the user provides a screenshot of a GitHub contribution graph and wants to recreate it:
+
+### Step 1 — detect cell geometry
+
+` + "```" + `python
+from PIL import Image
+
+img = Image.open("screenshot.png").convert("RGB")
+w, h = img.size
+
+# Find the bounding box of all green pixels to locate the grid
+min_gx, max_gx, min_gy, max_gy = w, 0, h, 0
+for y in range(h):
+    for x in range(w):
+        r, g, b = img.getpixel((x, y))
+        if g > r + 20 and g > b + 20:
+            min_gx, max_gx = min(min_gx, x), max(max_gx, x)
+            min_gy, max_gy = min(min_gy, y), max(max_gy, y)
+` + "```" + `
+
+Then scan a single column vertically at a known active x to find exact row center y-values (look for transitions from background to cell color). Similarly scan a known active row horizontally to find the cell stride (width + gap in pixels).
+
+Typical results for a standard GitHub screenshot:
+- **Cell stride**: ~26px (20px cell + 6px gap)
+- **7 row centers**: evenly spaced, e.g. ` + "`[23, 49, 76, 102, 128, 154, 180]`" + `
+- **Column count**: 52 (rolling window) or 53 (some year views)
+- **Cell center x**: ` + "`first_cell_center_x + col * stride`" + `
+
+### Step 2 — sample and classify each cell
+
+` + "```" + `python
+def sample_cell(col, row):
+    cx = first_x + col * stride
+    cy = row_centers[row]
+    # sample a 3x3 grid of points in the cell center area
+    samples = []
+    for dx in [-5, 0, 5]:
+        for dy in [-5, 0, 5]:
+            px = min(max(cx + dx, 0), w - 1)
+            py = min(max(cy + dy, 0), h - 1)
+            samples.append(img.getpixel((px, py)))
+    return max(samples, key=lambda s: s[1])  # brightest by green channel
+` + "```" + `
+
+### Step 3 — find distinct green levels, then map to commit counts
+
+First collect the distinct green (g-channel) values actually used in the image:
+
+` + "```" + `python
+green_vals = set()
+for row in range(7):
+    for col in range(COLS):
+        r, g, b = sample_cell(col, row)
+        if g > r + 8 and g > b + 8 and g > 20:
+            green_vals.add(g)
+print(sorted(green_vals))  # e.g. [51, 97, 205]
+` + "```" + `
+
+**Darker = fewer commits, brighter = more commits.** Map each level to a commit count:
+
+| Green channel (g) | GitHub level | Commit count |
+|---|---|---|
+| ~40–70 | 1 (darkest) | 5 |
+| ~70–120 | 2 | 15 |
+| ~120–170 | 3 | 30 |
+| ~170–210 | 4 (brightest) | 50 |
+
+Adjust thresholds to match the actual distinct values found above.
+
+### Step 4 — build --set-cells
+
+` + "```" + `python
+level_to_count = {1: 5, 2: 15, 3: 30, 4: 50}
+
+def classify(r, g, b):
+    if g <= r + 8 or g <= b + 8 or g < 20:
+        return 0
+    if g >= 170: return 4
+    if g >= 120: return 3
+    if g >= 70:  return 2
+    return 1
+
+parts = []
+for row in range(7):
+    for col in range(COLS):
+        r, g, b = sample_cell(col, row)
+        level = classify(r, g, b)
+        if level > 0:
+            idx = col * 7 + row
+            parts.append(f"{idx}:{level_to_count[level]}")
+set_cells = ",".join(parts)
+` + "```" + `
+
+### Step 5 — preview and generate
+
+` + "```" + `bash
+# Preview
+` + exe + ` --set-cells "<set_cells>" --show-final-dashboard --no-prompt --path /tmp/preview-$$
+
+# Generate (point --path to a fresh empty directory)
+` + exe + ` --set-cells "<set_cells>" --path /path/to/empty-repo --no-prompt --generate
 ` + "```" + `
 `
 }

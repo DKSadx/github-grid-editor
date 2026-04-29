@@ -162,7 +162,7 @@ The grid is **7 rows × 52 columns** (up to 53 for year mode):
 idx = col * 7 + row
 ```
 
-Use commit count **30** for pattern pixels — guarantees level-4 intensity against any existing baseline.
+Use larger counts for brighter pixels. In the bundled pixel-art example, `5`, `15`, `30`, and `50` map to the four visible green intensity levels.
 
 ## Claude Code skill
 

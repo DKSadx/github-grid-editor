@@ -124,12 +124,11 @@ func TestLevelAt_EmptyGrid(t *testing.T) {
 	}
 }
 
-func TestLevelAt_SinglePaintedCellIsLevel1(t *testing.T) {
+func TestLevelAt_SinglePaintedCellIsLevel4(t *testing.T) {
 	g := grid.NewBlankGrid()
 	g.Cells[0][0].CommitCount = 5
-	// Single value: the only data point is at every quartile, so level = 1.
-	if got := g.LevelAt(0, 0); got != 1 {
-		t.Errorf("LevelAt(0,0) for only cell = %d, want 1", got)
+	if got := g.LevelAt(0, 0); got != 4 {
+		t.Errorf("LevelAt(0,0) for only cell = %d, want 4", got)
 	}
 }
 
@@ -148,6 +147,27 @@ func TestLevelAt_QuartileBucketing(t *testing.T) {
 	}
 	if l4 != 4 {
 		t.Errorf("LevelAt for max count = %d, want 4", l4)
+	}
+}
+
+func TestLevelAt_PixelArtPaletteMapsToFourLevels(t *testing.T) {
+	g := grid.NewBlankGrid()
+	g.Cells[0][0].CommitCount = 5
+	g.Cells[1][0].CommitCount = 15
+	g.Cells[2][0].CommitCount = 30
+	g.Cells[3][0].CommitCount = 50
+
+	if got := g.LevelAt(0, 0); got != 1 {
+		t.Errorf("LevelAt(0,0) for count=5 = %d, want 1", got)
+	}
+	if got := g.LevelAt(1, 0); got != 2 {
+		t.Errorf("LevelAt(1,0) for count=15 = %d, want 2", got)
+	}
+	if got := g.LevelAt(2, 0); got != 3 {
+		t.Errorf("LevelAt(2,0) for count=30 = %d, want 3", got)
+	}
+	if got := g.LevelAt(3, 0); got != 4 {
+		t.Errorf("LevelAt(3,0) for count=50 = %d, want 4", got)
 	}
 }
 

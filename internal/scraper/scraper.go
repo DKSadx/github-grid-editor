@@ -3,9 +3,7 @@ package scraper
 import (
 	"fmt"
 	"io"
-	"math"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -135,48 +133,44 @@ func parseTooltipCount(text string) int {
 }
 
 // ComputeLevels converts a map of "YYYY-MM-DD" → raw contribution count into
-// "YYYY-MM-DD" → level (0-4) using GitHub's quartile-based coloring formula.
+// "YYYY-MM-DD" → level (0-4) using four bands across the observed non-zero
+// count range.
 //
 // Formula:
 //   - Level 0: count == 0
-//   - Level 1: 0 < count <= Q1
-//   - Level 2: Q1 < count <= Q2
-//   - Level 3: Q2 < count <= Q3
-//   - Level 4: count > Q3
-//
-// Quartiles are computed only over non-zero days.
+//   - Level 1: 0 < count <= max/4
+//   - Level 2: max/4 < count <= max/2
+//   - Level 3: max/2 < count <= 3*max/4
+//   - Level 4: count > 3*max/4
 func ComputeLevels(counts map[string]int) map[string]int {
-	// Collect non-zero counts for quartile computation.
-	nonZero := make([]float64, 0, len(counts))
+	maxCount := 0
 	for _, c := range counts {
-		if c > 0 {
-			nonZero = append(nonZero, float64(c))
+		if c > maxCount {
+			maxCount = c
 		}
 	}
 
 	levels := make(map[string]int, len(counts))
 
-	if len(nonZero) == 0 {
+	if maxCount == 0 {
 		for date := range counts {
 			levels[date] = 0
 		}
 		return levels
 	}
 
-	sort.Float64s(nonZero)
-	q1 := percentile(nonZero, 25)
-	q2 := percentile(nonZero, 50)
-	q3 := percentile(nonZero, 75)
+	bandSize := float64(maxCount) / 4.0
 
 	for date, count := range counts {
+		f := float64(count)
 		switch {
 		case count == 0:
 			levels[date] = 0
-		case float64(count) <= q1:
+		case f <= bandSize:
 			levels[date] = 1
-		case float64(count) <= q2:
+		case f <= bandSize*2:
 			levels[date] = 2
-		case float64(count) <= q3:
+		case f <= bandSize*3:
 			levels[date] = 3
 		default:
 			levels[date] = 4
@@ -184,26 +178,6 @@ func ComputeLevels(counts map[string]int) map[string]int {
 	}
 
 	return levels
-}
-
-// percentile returns the p-th percentile (0–100) of a sorted slice using
-// linear interpolation between adjacent values.
-func percentile(sorted []float64, p float64) float64 {
-	n := len(sorted)
-	if n == 0 {
-		return 0
-	}
-	if n == 1 {
-		return sorted[0]
-	}
-	idx := p / 100.0 * float64(n-1)
-	lo := int(math.Floor(idx))
-	hi := lo + 1
-	if hi >= n {
-		return sorted[n-1]
-	}
-	frac := idx - float64(lo)
-	return sorted[lo]*(1-frac) + sorted[hi]*frac
 }
 
 // isValidDate checks if the string is a valid YYYY-MM-DD date.

@@ -10,12 +10,12 @@ import (
 )
 
 type skillsManifest struct {
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Version     string    `json:"version"`
-	Usage       string    `json:"usage"`
-	Flags       []flagDef `json:"flags"`
-	Examples    []example `json:"examples"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Version     string      `json:"version"`
+	Usage       string      `json:"usage"`
+	Flags       []flagDef   `json:"flags"`
+	Examples    []example   `json:"examples"`
 	Install     installInfo `json:"install"`
 }
 
@@ -267,7 +267,7 @@ When the user asks to paint a pattern on their graph:
 
 2. **Compute startCol** from the user's natural language position ("centered", "week 10", "left side").
 
-3. **Build the ` + "`--set-cells`" + ` string**: draw the pattern as a 7-row bitmap in your head, enumerate each "on" pixel as (row, colOffset), then compute ` + "`idx = (startCol + colOffset)*7 + row`" + ` for each. Use commit count **30** for all pixels — guarantees level 4 intensity when overlaid on existing data.
+3. **Build the ` + "`--set-cells`" + ` string**: draw the pattern as a 7-row bitmap in your head, enumerate each "on" pixel as (row, colOffset), then compute ` + "`idx = (startCol + colOffset)*7 + row`" + ` for each. Pick counts based on the shade you want; the bundled pixel-art example uses ` + "`5, 15, 30, 50`" + ` for the four visible intensity levels.
 
 4. **Preview with pattern applied:**
 ` + "```" + `bash

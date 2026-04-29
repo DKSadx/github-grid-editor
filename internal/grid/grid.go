@@ -1,9 +1,6 @@
 package grid
 
-import (
-	"sort"
-	"time"
-)
+import "time"
 
 const (
 	Rows     = 7  // Sunday=0 through Saturday=6
@@ -213,8 +210,8 @@ func (c *Cell) EffectiveCount() int {
 }
 
 // LevelAt returns the intensity level (0–4) for the cell at (row, col).
-// All cells participate in the same rank-based percentile using their
-// effective count (user-set CommitCount if present, else FetchedCount).
+// All cells participate in the same intensity scale using their effective
+// count (user-set CommitCount if present, else FetchedCount).
 func (g *Grid) LevelAt(row, col int) int {
 	c := g.CellAt(row, col)
 	if c == nil {
@@ -227,50 +224,32 @@ func (g *Grid) LevelAt(row, col int) int {
 	return 0
 }
 
-// levelForCount maps a commit count to a level (1–4) using GitHub's quartile
-// formula applied to all effective counts in the grid.
+// levelForCount maps a commit count to a level (1–4) by splitting the
+// observed non-zero count range into four bands. This matches the pixel-art
+// examples better than rank-based quartiles, which made repeated high counts
+// appear too light.
 func (g *Grid) levelForCount(count int) int {
-	var allCounts []float64
+	maxCount := 0
 	for row := 0; row < Rows; row++ {
 		for col := 0; col < g.NumCols; col++ {
-			if eff := g.Cells[row][col].EffectiveCount(); eff > 0 {
-				allCounts = append(allCounts, float64(eff))
+			if eff := g.Cells[row][col].EffectiveCount(); eff > maxCount {
+				maxCount = eff
 			}
 		}
 	}
-	if len(allCounts) == 0 {
+	if maxCount == 0 {
 		return 0
 	}
-	sort.Float64s(allCounts)
-	q1 := quartilePercentile(allCounts, 25)
-	q2 := quartilePercentile(allCounts, 50)
-	q3 := quartilePercentile(allCounts, 75)
+	bandSize := float64(maxCount) / 4.0
 	f := float64(count)
 	switch {
-	case f <= q1:
+	case f <= bandSize:
 		return 1
-	case f <= q2:
+	case f <= bandSize*2:
 		return 2
-	case f <= q3:
+	case f <= bandSize*3:
 		return 3
 	default:
 		return 4
 	}
 }
-
-// quartilePercentile returns the p-th percentile (0–100) of a sorted slice
-// using linear interpolation, matching GitHub's coloring formula.
-func quartilePercentile(sorted []float64, p float64) float64 {
-	n := len(sorted)
-	if n == 1 {
-		return sorted[0]
-	}
-	idx := p / 100.0 * float64(n-1)
-	lo := int(idx)
-	hi := lo + 1
-	if hi >= n {
-		return sorted[n-1]
-	}
-	return sorted[lo]*(1-idx+float64(lo)) + sorted[hi]*(idx-float64(lo))
-}
-

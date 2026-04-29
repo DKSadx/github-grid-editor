@@ -37,7 +37,7 @@ Always run `go build ./...` after modifying code to confirm it compiles.
 
 ### Data model
 
-`Grid` is a 7-row × 53-column matrix where each `Cell` holds a `Date`, a `BaseLevel` (0–4 from GitHub's scale), a `FetchedCount` (scraped), and a `CommitCount` (user-set). `Cell.EffectiveCount()` returns `CommitCount` if non-zero, else `FetchedCount`. `Grid.LevelAt()` converts an effective count to a 0–4 intensity using quartile bucketing across all painted cells.
+`Grid` is a 7-row × 53-column matrix where each `Cell` holds a `Date`, a `BaseLevel` (0–4 from GitHub's scale), a `FetchedCount` (scraped), and a `CommitCount` (user-set). `Cell.EffectiveCount()` returns `CommitCount` if non-zero, else `FetchedCount`. `Grid.LevelAt()` converts an effective count to a 0–4 intensity by splitting the observed non-zero count range into four bands.
 
 ### Execution flow
 

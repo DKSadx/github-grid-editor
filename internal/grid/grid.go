@@ -225,9 +225,8 @@ func (g *Grid) LevelAt(row, col int) int {
 }
 
 // levelForCount maps a commit count to a level (1–4) by splitting the
-// observed non-zero count range into four bands. This matches the pixel-art
-// examples better than rank-based quartiles, which made repeated high counts
-// appear too light.
+// observed non-zero count range into four bands. This keeps repeated high
+// counts at the brightest intensity in the pixel-art examples.
 func (g *Grid) levelForCount(count int) int {
 	maxCount := 0
 	for row := 0; row < Rows; row++ {

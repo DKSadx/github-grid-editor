@@ -21,11 +21,92 @@ Paint your GitHub contribution graph with backdated commits — interactively or
 
 ## Installation
 
+Download a prebuilt binary from the [GitHub Releases](https://github.com/DKSadx/github-grid-editor/releases) page:
+
+1. Download the latest archive for your machine (`amd64` or `arm64`)
+2. Extract it
+3. Move `github-grid-editor` somewhere on your `PATH`, such as `/usr/local/bin`
+
+```bash
+chmod +x github-grid-editor
+mv github-grid-editor /usr/local/bin/
+```
+
+Then run:
+
+```bash
+github-grid-editor
+```
+
+Install with `go install`:
+
+```bash
+go install github.com/sadx/github-grid-editor@latest
+```
+
+Make sure your Go bin directory is on `PATH`:
+
+```bash
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+Or build from source:
+
 ```bash
 git clone https://github.com/DKSadx/github-grid-editor
 cd github-grid-editor
 go build -o github-grid-editor .
 ```
+
+Then run it directly:
+
+```bash
+./github-grid-editor
+```
+
+## Release Workflow
+
+The repository includes a `Makefile` for local builds, cross-platform binaries, archives, and GitHub releases.
+
+```bash
+# Run the full flow: build, package, checksum, and create a GitHub release
+make publish
+
+# Build the local binary
+make build
+
+# Cross-build for macOS, Linux, and Windows into dist/
+make build-all
+
+# Build and package release archives into dist/
+make archives
+
+# Build archives and generate dist/checksums.txt
+make checksums
+
+# Print the default next release tag
+make print-tag
+
+# Create a GitHub release with the default auto-incremented tag
+make release
+
+# Override the tag manually when needed
+make release TAG=v1.4.0
+
+# One-command release with a manual tag override
+make publish TAG=v1.4.0
+```
+
+Auto tag behavior:
+
+- If there are no existing semver tags, `make release` uses `v0.1.0`
+- Otherwise it bumps the minor version by `0.1.0`
+- Example: `v0.1.0` becomes `v0.2.0`, `v1.3.0` becomes `v1.4.0`
+
+Requirements:
+
+- `gh` must be installed and authenticated with `gh auth login`
+- `zip`, `tar`, and `shasum` must be available in `PATH`
 
 ## Usage
 

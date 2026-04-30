@@ -2,6 +2,8 @@
 
 Paint your GitHub contribution graph with backdated commits — interactively or from the command line.
 
+![GitHub Grid Editor TUI](assets/tui.png)
+
 ## Features
 
 - **Interactive TUI** — visual grid editor powered by [Bubble Tea](https://github.com/charmbracelet/bubbletea); navigate, paint, and generate without touching the CLI

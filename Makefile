@@ -39,7 +39,8 @@ checksums: archives
 	@(cd "$(DIST)" && shasum -a 256 *.tar.gz *.zip > checksums.txt)
 
 print-tag:
-	@tag="$(TAG)"; \
+	@git fetch --tags --quiet >/dev/null 2>&1 || true; \
+	tag="$(TAG)"; \
 	if [ -z "$$tag" ]; then \
 		latest=$$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-version:refname | sed -n '1p'); \
 		if [ -n "$$latest" ]; then \
@@ -56,7 +57,8 @@ print-tag:
 
 release: checksums
 	@gh auth status >/dev/null
-	@tag="$(TAG)"; \
+	@git fetch --tags --quiet >/dev/null 2>&1 || true; \
+	tag="$(TAG)"; \
 	if [ -z "$$tag" ]; then \
 		latest=$$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-version:refname | sed -n '1p'); \
 		if [ -n "$$latest" ]; then \

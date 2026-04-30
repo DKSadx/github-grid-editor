@@ -41,7 +41,7 @@ github-grid-editor
 Install with `go install`:
 
 ```bash
-go install github.com/sadx/github-grid-editor@latest
+go install github.com/DKSadx/github-grid-editor@latest
 ```
 
 Make sure your Go bin directory is on `PATH`:

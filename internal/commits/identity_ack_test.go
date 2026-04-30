@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sadx/github-grid-editor/internal/commits"
+	"github.com/DKSadx/github-grid-editor/internal/commits"
 )
 
 // makeGitDir creates a temp dir with a .git subdirectory (simulating an

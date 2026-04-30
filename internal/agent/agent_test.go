@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
 )
 
 func makeInitializedRepo(t *testing.T) string {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
 )
 
 const setCellsMaxLineLen = 80

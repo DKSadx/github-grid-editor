@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
 )
 
 func TestBuildExportCommand_NoEdits(t *testing.T) {

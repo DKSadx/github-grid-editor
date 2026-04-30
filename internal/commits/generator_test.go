@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sadx/github-grid-editor/internal/commits"
-	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/commits"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
 )
 
 // makeInitializedRepo creates a temp dir with a real git repo (no commits yet).

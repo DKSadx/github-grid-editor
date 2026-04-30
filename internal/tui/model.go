@@ -11,9 +11,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/sadx/github-grid-editor/internal/commits"
-	"github.com/sadx/github-grid-editor/internal/grid"
-	"github.com/sadx/github-grid-editor/internal/scraper"
+	"github.com/DKSadx/github-grid-editor/internal/commits"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/scraper"
 )
 
 const (

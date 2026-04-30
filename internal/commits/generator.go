@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
 )
 
 // ProgressFunc is called after each date is processed.
@@ -268,4 +268,3 @@ func Push(repoPath string, noPrompt bool) error {
 	}
 	return nil
 }
-

@@ -9,9 +9,9 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
-	"github.com/sadx/github-grid-editor/internal/commits"
-	"github.com/sadx/github-grid-editor/internal/grid"
-	"github.com/sadx/github-grid-editor/internal/tui"
+	"github.com/DKSadx/github-grid-editor/internal/commits"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/tui"
 )
 
 // Flags holds the parsed CLI options for headless/agentic mode.

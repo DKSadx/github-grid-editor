@@ -1,4 +1,4 @@
-module github.com/sadx/github-grid-editor
+module github.com/DKSadx/github-grid-editor
 
 go 1.25.0
 

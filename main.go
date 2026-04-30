@@ -10,12 +10,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/sadx/github-grid-editor/internal/agent"
-	"github.com/sadx/github-grid-editor/internal/commits"
-	"github.com/sadx/github-grid-editor/internal/grid"
-	"github.com/sadx/github-grid-editor/internal/prompt"
-	"github.com/sadx/github-grid-editor/internal/scraper"
-	"github.com/sadx/github-grid-editor/internal/tui"
+	"github.com/DKSadx/github-grid-editor/internal/agent"
+	"github.com/DKSadx/github-grid-editor/internal/commits"
+	"github.com/DKSadx/github-grid-editor/internal/grid"
+	"github.com/DKSadx/github-grid-editor/internal/prompt"
+	"github.com/DKSadx/github-grid-editor/internal/scraper"
+	"github.com/DKSadx/github-grid-editor/internal/tui"
 )
 
 // ── Help page styles (same palette as the TUI) ────────────────────────────────

@@ -63,14 +63,16 @@ Applied in order: **exclusions → randomize → set-date → set-cells**
 | Flag | Description |
 |------|-------------|
 | `--generate` | Write commits to the repository |
-| `--show-final-dashboard` | Print the contribution grid and exit |
+| `--show-final-dashboard` | Print the contribution grid after applying all operations; can be combined with `--generate` |
 | `--push` | Push to GitHub after generating (prompts for remote URL if not set) |
 
 ### Meta flags
 
 | Flag | Description |
 |------|-------------|
+| `--headless` | Run without opening the TUI |
 | `--help` | Show help |
+| `--no-prompt` | Suppress interactive prompts; intended for AI agents and CI |
 | `--skills` | Print JSON skills manifest and exit |
 
 ### Subcommands
@@ -81,18 +83,27 @@ Applied in order: **exclusions → randomize → set-date → set-cells**
 
 ## Examples
 
+The repository includes a set of example scripts in `examples/`.
+
+Note: these examples were inspired by contribution-graph art and patterns shared on the internet, then adapted into runnable scripts for this project.
+
 ```bash
 # Open the interactive TUI
 github-grid-editor
 
-# Recreate the included 2012 reference screenshot
-./examples/2012-reference.sh
+# Preview bundled examples
+./examples/pacman.sh
+./examples/space-invader.sh
+./examples/cat.sh
 
-# Preview a Pac-Man scene
-./examples/pacman-scene.sh
+# Generate a bundled example
+REPO_PATH=/tmp/pacman-graph GIT_EMAIL=you@example.com ./examples/pacman.sh --generate
 
 # Preview random commits on weekdays (no writes)
 github-grid-editor --randomize --exclude-days weekend --show-final-dashboard
+
+# Preview the final grid, then generate in the same run
+github-grid-editor --randomize --exclude-days weekend --show-final-dashboard --generate
 
 # Generate random commits, skip weekends
 github-grid-editor --randomize --exclude-days weekend --generate
@@ -122,7 +133,133 @@ github-grid-editor --randomize --exclude-days weekend --path ~/my-contrib-repo -
 github-grid-editor --randomize --git-name "Ada Lovelace" --git-email "ada@example.com" --generate
 ```
 
+Full example docs: [`examples/README.md`](examples/README.md)
+
+### Example Gallery
+
+#### `cat.sh`
+
+Cat pixel art traced cell-by-cell from a GitHub graph screenshot.
+
+![cat example](assets/cat.png)
+
+```bash
+./examples/cat.sh
+REPO_PATH=/tmp/cat-graph GIT_EMAIL=you@example.com ./examples/cat.sh --generate
+```
+
+#### `ecg.sh`
+
+ECG / heartbeat waveform traced cell-by-cell from a contribution graph screenshot.
+
+![ecg example](assets/ecg.png)
+
+```bash
+./examples/ecg.sh
+REPO_PATH=/tmp/ecg-graph GIT_EMAIL=you@example.com ./examples/ecg.sh --generate
+```
+
+#### `equalizer.sh`
+
+Sound equalizer with irregular bar heights across the grid.
+
+![equalizer example](assets/equalizer.png)
+
+```bash
+./examples/equalizer.sh
+REPO_PATH=/tmp/equalizer-graph GIT_EMAIL=you@example.com ./examples/equalizer.sh --generate
+```
+
+#### `mascots.sh`
+
+Pixel art mashup with Octocat, a Mario mushroom, and a small cat.
+
+![mascots example](assets/mascots.png)
+
+```bash
+./examples/mascots.sh
+REPO_PATH=/tmp/mascots-graph GIT_EMAIL=you@example.com ./examples/mascots.sh --generate
+```
+
+#### `mondrian.sh`
+
+Mondrian-style contribution graph composition traced from a screenshot.
+
+![mondrian example](assets/mondrian.png)
+
+```bash
+./examples/mondrian.sh
+REPO_PATH=/tmp/mondrian-graph GIT_EMAIL=you@example.com ./examples/mondrian.sh --generate
+```
+
+#### `nature-landscape-background.sh`
+
+Nature landscape with mountain shapes and a filled ground/background.
+
+![nature landscape background example](assets/nature-landscape-background.png)
+
+```bash
+./examples/nature-landscape-background.sh
+REPO_PATH=/tmp/nature-graph GIT_EMAIL=you@example.com ./examples/nature-landscape-background.sh --generate
+```
+
+#### `pacman.sh`
+
+Pac-Man pixel art traced cell-by-cell from a contribution graph screenshot.
+
+![pacman example](assets/pacman.png)
+
+```bash
+./examples/pacman.sh
+REPO_PATH=/tmp/pacman-graph GIT_EMAIL=you@example.com ./examples/pacman.sh --generate
+```
+
+#### `pixel-art.sh`
+
+Reference pixel-art composition traced cell-by-cell from a contribution graph screenshot.
+
+![pixel art example](assets/pixel-art.png)
+
+```bash
+./examples/pixel-art.sh
+REPO_PATH=/tmp/pixel-art-graph GIT_EMAIL=you@example.com ./examples/pixel-art.sh --generate
+```
+
+#### `ships.sh`
+
+Two ships pixel art traced cell-by-cell from a contribution graph screenshot.
+
+![ships example](assets/ships.png)
+
+```bash
+./examples/ships.sh
+REPO_PATH=/tmp/ships-graph GIT_EMAIL=you@example.com ./examples/ships.sh --generate
+```
+
+#### `space-invader.sh`
+
+Three Space Invaders distributed across the contribution graph.
+
+![space invader example](assets/space-invader.png)
+
+```bash
+./examples/space-invader.sh
+REPO_PATH=/tmp/space-invader-graph GIT_EMAIL=you@example.com ./examples/space-invader.sh --generate
+```
+
+#### `waves.sh`
+
+Ocean wave pattern with repeated sinusoidal crests across the year.
+
+![waves example](assets/waves.png)
+
+```bash
+./examples/waves.sh
+```
+
 ## After generating
+
+Generation only works with an empty or non-existent local repo path. If `--path` already contains commits, the tool exits instead of modifying history.
 
 The tool prints push instructions when it finishes:
 
@@ -139,17 +276,26 @@ Create an empty repo on GitHub first (no README, no `.gitignore`), then paste th
 | `h/j/k/l` or arrows | Move cursor |
 | `+` / `=` | Increment commit count |
 | `-` | Decrement commit count |
-| `e` | Enter exact commit count |
+| `s` | Enter exact commit count |
 | `r` | Randomize current cell (1–50) |
 | `R` | Randomize all cells (1–50) |
 | `X` | Toggle day/month exclusions popup |
 | `c` | Clear all commits |
+| `e` | Open export command view |
 | `g` | Generate commits |
 | `P` | Push to GitHub |
 | `I` | Set git author identity |
 | `y` | Change year |
 | `Esc Esc` | Cancel in-progress generation |
 | `q` / `Ctrl+C` | Quit |
+
+## Export command
+
+Press `e` in the TUI to open an export view with a reproducible `github-grid-editor` command for the current edits.
+
+- The export includes context like `--user`, `--path`, `--year`, and git identity when set
+- `--set-cells` is exported as additive deltas over fetched GitHub counts, so replaying the command reproduces the same final graph
+- Press `c` in the export view to copy the command to the clipboard
 
 ## Coordinate system (`--set-cells`)
 
@@ -178,9 +324,11 @@ Then inside Claude Code:
 /github-grid-editor fill weekdays with random commits, skip december
 ```
 
+For automation or agent use outside the TUI, combine `--headless` with `--no-prompt` to avoid interactive prompts.
+
 ## Requirements
 
-- Go 1.22+
+- Go 1.25+
 - Git (must be in `PATH`)
 - A GitHub account with a public contributions graph (for `--user` loading)
 

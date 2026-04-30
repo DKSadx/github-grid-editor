@@ -124,7 +124,7 @@ func buildManifest(skillPath string) skillsManifest {
 		},
 		Install: installInfo{
 			Description: "Installs this tool as a Claude Code skill, enabling natural-language use via Claude Code.",
-			Command:     "github-grid-editor --install",
+			Command:     "github-grid-editor install",
 			SkillPath:   skillPath,
 		},
 	}
@@ -219,14 +219,14 @@ Headless CLI for painting GitHub contribution graphs with backdated commits.
 | ` + "`--set-date YYYY-MM-DD=N`" + ` | Exact count for specific dates (comma-separated) |
 | ` + "`--set-cells idx:count`" + ` | Exact count by flat cell index — see coordinate system below |
 | ` + "`--generate`" + ` | Write commits to the repo |
-| ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations |
+| ` + "`--show-final-dashboard`" + ` | Print the contribution grid after applying all operations; can be combined with ` + "`--generate`" + ` |
 | ` + "`--push`" + ` | Push to GitHub after generating (prompts for remote URL if not set) |
 | ` + "`--no-prompt`" + ` | Suppress all interactive prompts (for AI agents / CI); uses defaults or errors |
 | ` + "`--headless`" + ` | Run without opening the TUI (headless mode) |
 
 ## Coordinate system
 
-The grid is **7 rows × 52 columns**:
+The grid is **7 rows × 52 columns** in the default rolling view, and up to **53 columns** in year mode:
 - Row 0 = Sunday, Row 6 = Saturday
 - Col 0 = oldest week (leftmost on GitHub), Col 51 = most recent week
 
@@ -246,18 +246,18 @@ Examples:
 
 ## Translating natural language positions to startCol
 
-When the user describes where to place a pattern, convert to a start column:
+When the user describes where to place a pattern, convert to a start column. In the default rolling view, use ` + "`gridWidth = 52`" + `. In year mode, use the width shown by the previewed grid.
 
 | User says | startCol |
 |-----------|----------|
-| "centered" | ` + "`(52 - patternWidth) / 2`" + ` |
+| "centered" | ` + "`(gridWidth - patternWidth) / 2`" + ` |
 | "left side" / "beginning of year" | ` + "`2`" + ` |
-| "right side" / "end of year" | ` + "`52 - patternWidth - 2`" + ` |
+| "right side" / "end of year" | ` + "`gridWidth - patternWidth - 2`" + ` |
 | "week N" | ` + "`N`" + ` (0-indexed) |
 | "move left N weeks" | current startCol - N |
 | "move right N weeks" | current startCol + N |
 
-Always clamp: ` + "`0 <= startCol <= 52 - patternWidth`" + `
+Always clamp: ` + "`0 <= startCol <= gridWidth - patternWidth`" + `
 
 ## Pattern workflow (natural language → generate)
 
@@ -417,7 +417,7 @@ set_cells = ",".join(parts)
 
 ` + "```" + `bash
 # Preview
-` + exe + ` --set-cells "<set_cells>" --show-final-dashboard --no-prompt --path /tmp/preview-$$
+` + exe + ` --set-cells "<set_cells>" --show-final-dashboard --headless --no-prompt --path /tmp/preview-$$
 
 # Generate (point --path to a fresh empty directory)
 ` + exe + ` --set-cells "<set_cells>" --path /path/to/empty-repo --no-prompt --generate

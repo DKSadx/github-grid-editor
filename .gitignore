@@ -3,4 +3,5 @@
 agent_docs
 docs
 github-grid-editor
-
+.DS_Store
+dist/
